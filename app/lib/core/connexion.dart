@@ -2,14 +2,18 @@ import 'package:material_ui/material_ui.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'marque.dart';
+import 'role.dart';
 import 'supabase.dart';
 import 'theme.dart';
 
 class EcranConnexion extends StatefulWidget {
-  const EcranConnexion({super.key, this.inscriptionInitiale = false});
+  const EcranConnexion({super.key, this.inscriptionInitiale = false, this.roleInitial});
 
   /// Ouvre directement le formulaire de création de compte.
   final bool inscriptionInitiale;
+
+  /// Espace choisi depuis la page d'accueil (affiché en haut du formulaire).
+  final RoleUtilisateur? roleInitial;
 
   @override
   State<EcranConnexion> createState() => _EcranConnexionState();
@@ -185,7 +189,11 @@ class _EcranConnexionState extends State<EcranConnexion> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           const Align(alignment: Alignment.centerLeft, child: PictogrammeLogo(taille: 48)),
-          const SizedBox(height: 24),
+          const SizedBox(height: 20),
+          if (widget.roleInitial != null) ...[
+            _BadgeRole(widget.roleInitial!),
+            const SizedBox(height: 16),
+          ],
           Text(_inscription ? 'Créer votre compte' : 'Bon retour parmi nous',
               style: t.headlineMedium),
           const SizedBox(height: 8),
@@ -393,6 +401,48 @@ class _PanneauMarque extends StatelessWidget {
           Text('Urgence : 190 (SAMU) · 198 (Protection civile)',
               style: t.bodySmall?.copyWith(color: Colors.white70)),
         ],
+      ),
+    );
+  }
+}
+
+/// Rappel de l'espace choisi sur la page d'accueil (couleur de l'espace).
+class _BadgeRole extends StatelessWidget {
+  const _BadgeRole(this.role);
+  final RoleUtilisateur role;
+
+  String get _libelle => switch (role) {
+        RoleUtilisateur.client => 'Espace Patient',
+        RoleUtilisateur.pharmacien => 'Espace Pharmacie',
+        RoleUtilisateur.medecin => 'Espace Médecin',
+        RoleUtilisateur.infirmier => 'Espace Infirmier',
+      };
+
+  @override
+  Widget build(BuildContext context) {
+    final c = Couleurs.pourRole(role);
+    return Align(
+      alignment: Alignment.centerLeft,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+        decoration: BoxDecoration(
+          color: c.withValues(alpha: 0.10),
+          borderRadius: BorderRadius.circular(100),
+          border: Border.all(color: c.withValues(alpha: 0.35)),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              width: 8,
+              height: 8,
+              decoration: BoxDecoration(color: c, shape: BoxShape.circle),
+            ),
+            const SizedBox(width: 8),
+            Text(_libelle,
+                style: TextStyle(color: c, fontWeight: FontWeight.w700, fontSize: 13)),
+          ],
+        ),
       ),
     );
   }
