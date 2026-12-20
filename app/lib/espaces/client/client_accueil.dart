@@ -18,12 +18,20 @@ class ClientAccueil extends StatefulWidget {
 class _ClientAccueilState extends State<ClientAccueil> {
   int _index = 0;
 
-  static const _pages = <Widget>[
-    PageExplorer(),
-    PageSanteIa(),
-    PageRendezVous(),
-    PageProfil(),
-  ];
+  List<Widget> get _pages => [
+        PageExplorer(
+          onProfil: () => setState(() => _index = 3),
+          onNotifications: () {
+            // page notifications : à créer plus tard
+          },
+          onOuvrirEtablissement: (e) {
+            // fiche détail : prochaine étape
+          },
+        ),
+        const PageSanteIa(),
+        const PageRendezVous(),
+        const PageProfil(),
+      ];
 
   void _ouvrirScanner() {
     Navigator.of(context)
