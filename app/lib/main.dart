@@ -1,10 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import 'core/connexion.dart';
 import 'core/porte_role.dart';
 import 'core/supabase.dart';
-import 'espaces/client/authentification/page_connexion_client.dart';
-
 const _supabaseUrl = String.fromEnvironment('SUPABASE_URL');
 const _supabaseAnonKey = String.fromEnvironment('SUPABASE_ANON_KEY');
 
@@ -47,7 +46,7 @@ class HealthConnectApp extends StatelessWidget {
         stream: supabase.auth.onAuthStateChange,
         builder: (context, _) {
           return supabase.auth.currentSession == null
-              ? const PageConnexionClient()
+              ? const EcranConnexion()
               : const PorteRole();
         },
       ),
