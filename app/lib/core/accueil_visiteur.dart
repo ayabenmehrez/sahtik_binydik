@@ -46,7 +46,7 @@ class _AccueilVisiteurState extends State<AccueilVisiteur> {
     Navigator.of(context).push(PageRouteBuilder(
       transitionDuration: const Duration(milliseconds: 450),
       pageBuilder: (_, _, _) => EcranConnexion(
-        inscriptionInitiale: inscription || role == RoleUtilisateur.client,
+        inscriptionInitiale: inscription,
         roleInitial: role,
       ),
       transitionsBuilder: (_, a, _, enfant) => FadeTransition(

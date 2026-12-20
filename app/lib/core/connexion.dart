@@ -7,7 +7,11 @@ import 'supabase.dart';
 import 'theme.dart';
 
 class EcranConnexion extends StatefulWidget {
-  const EcranConnexion({super.key, this.inscriptionInitiale = false, this.roleInitial});
+  const EcranConnexion({
+    super.key,
+    this.inscriptionInitiale = false,
+    this.roleInitial,
+  });
 
   /// Ouvre directement le formulaire de création de compte.
   final bool inscriptionInitiale;
@@ -19,7 +23,100 @@ class EcranConnexion extends StatefulWidget {
   State<EcranConnexion> createState() => _EcranConnexionState();
 }
 
+/// Ce qui change d'un espace à l'autre sur l'écran de connexion.
+class _Espace {
+  const _Espace(this.nom, this.titre, this.texte, this.icone, this.points);
+  final String nom;
+  final String titre;
+  final String texte;
+  final IconData icone;
+  final List<(IconData, String)> points;
+
+  static _Espace pour(RoleUtilisateur r) => switch (r) {
+    RoleUtilisateur.client => const _Espace(
+      'Espace Patient',
+      'Connexion patient',
+      'Retrouvez vos réservations, vos rendez-vous et votre dossier de santé.',
+      Icons.person_rounded,
+      [
+        (
+          Icons.local_pharmacy_rounded,
+          'Médicaments réservés près de chez vous',
+        ),
+        (Icons.event_available_rounded, 'Rendez-vous et rappels'),
+        (Icons.folder_shared_rounded, 'Dossier médical partagé'),
+      ],
+    ),
+    RoleUtilisateur.pharmacien => const _Espace(
+      'Espace Pharmacie',
+      'Connexion officine',
+      'Gérez votre stock par lots, votre caisse et les réservations de vos patients.',
+      Icons.local_pharmacy_rounded,
+      [
+        (Icons.inventory_2_rounded, 'Stock par lots (FEFO)'),
+        (Icons.point_of_sale_rounded, 'Caisse et import connectés'),
+        (Icons.schedule_rounded, 'Réservations à traiter'),
+      ],
+    ),
+    RoleUtilisateur.medecin => const _Espace(
+      'Espace Médecin',
+      'Connexion cabinet',
+      "Accédez à votre agenda, aux demandes de rendez-vous et à l'historique de vos patients.",
+      Icons.medical_services_rounded,
+      [
+        (Icons.calendar_month_rounded, 'Agenda du cabinet'),
+        (Icons.event_available_rounded, 'Demandes de rendez-vous'),
+        (Icons.monitor_heart_rounded, 'Historique patient partagé'),
+      ],
+    ),
+    RoleUtilisateur.infirmier => const _Espace(
+      'Espace Infirmier',
+      'Connexion infirmier',
+      'Retrouvez votre tournée, vos soins du jour et les ordonnances vérifiées.',
+      Icons.vaccines_rounded,
+      [
+        (Icons.map_rounded, 'Tournée du jour'),
+        (Icons.bloodtype_rounded, 'Soins à domicile'),
+        (Icons.verified_rounded, 'Ordonnances vérifiées'),
+      ],
+    ),
+  };
+}
+
 class _EcranConnexionState extends State<EcranConnexion> {
+  RoleUtilisateur? get _role => widget.roleInitial;
+  _Espace? get _espace => _role == null ? null : _Espace.pour(_role!);
+
+  /// Les professionnels s'inscrivent depuis l'application mobile.
+  bool get _pro => _role != null && _role != RoleUtilisateur.client;
+  Color get _couleur =>
+      _role == null ? Couleurs.primaire : Couleurs.pourRole(_role!);
+
+  /// Vérifie que le compte appartient bien à l'espace choisi sur l'accueil.
+  /// Sinon, on le déconnecte et on explique quel espace utiliser.
+  Future<bool> _bonEspace() async {
+    if (_role == null) return true;
+    final id = supabase.auth.currentUser?.id;
+    if (id == null) return true;
+    final ligne = await supabase
+        .from('profiles')
+        .select(colonneRole)
+        .eq('id', id)
+        .maybeSingle();
+    final reel = RoleUtilisateur.depuis(ligne?[colonneRole] as String?);
+    if (reel == null || reel == _role) return true;
+    await supabase.auth.signOut();
+    if (mounted) {
+      setState(() {
+        _messageSucces = false;
+        _message =
+            'Ce compte appartient à l\'${_Espace.pour(reel).nom}. '
+            'Revenez à l\'accueil et choisissez cet espace.';
+      });
+    }
+    return false;
+  }
+
   final _formKey = GlobalKey<FormState>();
   final _email = TextEditingController();
   final _motDePasse = TextEditingController();
@@ -70,8 +167,7 @@ class _EcranConnexionState extends State<EcranConnexion> {
         if (r.session == null && mounted) {
           setState(() {
             _messageSucces = true;
-            _message =
-                'Compte créé. Vérifiez votre boîte e-mail pour confirmer votre adresse.';
+            _message = 'Compte créé. Vérifiez votre boîte e-mail pour confirmer votre adresse.';
           });
         }
       } else {
@@ -79,6 +175,7 @@ class _EcranConnexionState extends State<EcranConnexion> {
           email: _email.text.trim(),
           password: _motDePasse.text,
         );
+        if (!await _bonEspace()) return;
       }
       _fermerSiConnecte();
     } on AuthException catch (e) {
@@ -107,56 +204,61 @@ class _EcranConnexionState extends State<EcranConnexion> {
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: Colors.white,
-      body: LayoutBuilder(builder: (context, c) {
-        final large = c.maxWidth >= 900;
-        final formulaire = _formulaire(context);
-        if (!large) {
-          return SafeArea(
-            child: Column(
-              children: [
-                _barreRetour(context),
-                Expanded(
-                  child: Center(
-                    child: SingleChildScrollView(
-                      padding: const EdgeInsets.fromLTRB(24, 8, 24, 32),
-                      child: ConstrainedBox(
-                        constraints: const BoxConstraints(maxWidth: 440),
-                        child: formulaire,
-                      ),
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          );
-        }
-        return Row(
-          children: [
-            const Expanded(flex: 5, child: _PanneauMarque()),
-            Expanded(
-              flex: 6,
-              child: SafeArea(
-                child: Column(
-                  children: [
-                    _barreRetour(context),
-                    Expanded(
-                      child: Center(
-                        child: SingleChildScrollView(
-                          padding: const EdgeInsets.all(40),
-                          child: ConstrainedBox(
-                            constraints: const BoxConstraints(maxWidth: 420),
-                            child: formulaire,
-                          ),
+      body: LayoutBuilder(
+        builder: (context, c) {
+          final large = c.maxWidth >= 900;
+          final formulaire = _formulaire(context);
+          if (!large) {
+            return SafeArea(
+              child: Column(
+                children: [
+                  _barreRetour(context),
+                  Expanded(
+                    child: Center(
+                      child: SingleChildScrollView(
+                        padding: const EdgeInsets.fromLTRB(24, 8, 24, 32),
+                        child: ConstrainedBox(
+                          constraints: const BoxConstraints(maxWidth: 440),
+                          child: formulaire,
                         ),
                       ),
                     ),
-                  ],
+                  ),
+                ],
+              ),
+            );
+          }
+          return Row(
+            children: [
+              Expanded(
+                flex: 5,
+                child: _PanneauMarque(espace: _espace, couleur: _couleur),
+              ),
+              Expanded(
+                flex: 6,
+                child: SafeArea(
+                  child: Column(
+                    children: [
+                      _barreRetour(context),
+                      Expanded(
+                        child: Center(
+                          child: SingleChildScrollView(
+                            padding: const EdgeInsets.all(40),
+                            child: ConstrainedBox(
+                              constraints: const BoxConstraints(maxWidth: 420),
+                              child: formulaire,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
               ),
-            ),
-          ],
-        );
-      }),
+            ],
+          );
+        },
+      ),
     );
   }
 
@@ -188,19 +290,45 @@ class _EcranConnexionState extends State<EcranConnexion> {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const Align(alignment: Alignment.centerLeft, child: PictogrammeLogo(taille: 48)),
+          Align(
+            alignment: Alignment.centerLeft,
+            child: _espace == null
+                ? const PictogrammeLogo(taille: 48)
+                : Container(
+                    width: 48,
+                    height: 48,
+                    decoration: BoxDecoration(
+                      color: _couleur,
+                      borderRadius: BorderRadius.circular(14),
+                      boxShadow: [
+                        BoxShadow(
+                          color: _couleur.withValues(alpha: 0.35),
+                          blurRadius: 18,
+                          spreadRadius: -4,
+                          offset: const Offset(0, 8),
+                        ),
+                      ],
+                    ),
+                    child: Icon(_espace!.icone, color: Colors.white, size: 24),
+                  ),
+          ),
           const SizedBox(height: 20),
           if (widget.roleInitial != null) ...[
             _BadgeRole(widget.roleInitial!),
             const SizedBox(height: 16),
           ],
-          Text(_inscription ? 'Créer votre compte' : 'Bon retour parmi nous',
-              style: t.headlineMedium),
+          Text(
+            _inscription
+                ? 'Créer votre compte'
+                : (_espace?.titre ?? 'Bon retour parmi nous'),
+            style: t.headlineMedium,
+          ),
           const SizedBox(height: 8),
           Text(
             _inscription
                 ? 'Quelques informations suffisent pour accéder à vos services de santé.'
-                : 'Connectez-vous pour retrouver votre espace HealthConnect.',
+                : (_espace?.texte ??
+                      'Connectez-vous pour retrouver votre espace HealthConnect.'),
             style: t.bodyLarge,
           ),
           const SizedBox(height: 28),
@@ -257,7 +385,7 @@ class _EcranConnexionState extends State<EcranConnexion> {
             controller: _motDePasse,
             obscureText: _masquer,
             autofillHints: [
-              _inscription ? AutofillHints.newPassword : AutofillHints.password
+              _inscription ? AutofillHints.newPassword : AutofillHints.password,
             ],
             onFieldSubmitted: (_) => _chargement ? null : _valider(),
             decoration: InputDecoration(
@@ -265,9 +393,11 @@ class _EcranConnexionState extends State<EcranConnexion> {
               prefixIcon: const Icon(Icons.lock_outline_rounded),
               suffixIcon: IconButton(
                 tooltip: _masquer ? 'Afficher' : 'Masquer',
-                icon: Icon(_masquer
-                    ? Icons.visibility_outlined
-                    : Icons.visibility_off_outlined),
+                icon: Icon(
+                  _masquer
+                      ? Icons.visibility_outlined
+                      : Icons.visibility_off_outlined,
+                ),
                 onPressed: () => setState(() => _masquer = !_masquer),
               ),
             ),
@@ -280,7 +410,9 @@ class _EcranConnexionState extends State<EcranConnexion> {
               margin: const EdgeInsets.only(bottom: 16),
               padding: const EdgeInsets.all(14),
               decoration: BoxDecoration(
-                color: _messageSucces ? Couleurs.primaireClair : const Color(0xFFFDECEC),
+                color: _messageSucces
+                    ? Couleurs.primaireClair
+                    : const Color(0xFFFDECEC),
                 borderRadius: BorderRadius.circular(Rayons.petit),
               ),
               child: Row(
@@ -289,47 +421,86 @@ class _EcranConnexionState extends State<EcranConnexion> {
                     _messageSucces
                         ? Icons.mark_email_read_outlined
                         : Icons.error_outline_rounded,
-                    color: _messageSucces ? Couleurs.primaireFonce : Couleurs.urgence,
+                    color: _messageSucces
+                        ? Couleurs.primaireFonce
+                        : Couleurs.urgence,
                     size: 20,
                   ),
                   const SizedBox(width: 10),
                   Expanded(
-                    child: Text(_message!,
-                        style: t.bodyMedium?.copyWith(
-                            color: _messageSucces
-                                ? Couleurs.primaireFonce
-                                : const Color(0xFF8A1C1C))),
+                    child: Text(
+                      _message!,
+                      style: t.bodyMedium?.copyWith(
+                        color: _messageSucces
+                            ? Couleurs.primaireFonce
+                            : const Color(0xFF8A1C1C),
+                      ),
+                    ),
                   ),
                 ],
               ),
             ),
           FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: _couleur),
             onPressed: _chargement ? null : _valider,
             child: _chargement
                 ? const SizedBox(
                     height: 20,
                     width: 20,
-                    child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2,
+                      color: Colors.white,
+                    ),
+                  )
                 : Text(_inscription ? 'Créer mon compte' : 'Se connecter'),
           ),
           const SizedBox(height: 12),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Text(_inscription ? 'Déjà inscrit ?' : 'Pas encore de compte ?',
-                  style: t.bodyMedium),
-              TextButton(
-                onPressed: _chargement
-                    ? null
-                    : () => setState(() {
+          if (_pro)
+            Container(
+              padding: const EdgeInsets.all(14),
+              decoration: BoxDecoration(
+                color: _couleur.withValues(alpha: 0.07),
+                borderRadius: BorderRadius.circular(Rayons.petit),
+                border: Border.all(color: _couleur.withValues(alpha: 0.25)),
+              ),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Icon(Icons.phone_iphone_rounded, size: 20, color: _couleur),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Text(
+                      'Pas encore de compte professionnel ? L\'inscription se fait depuis '
+                      'l\'application mobile, avec vérification de votre identité et de votre diplôme.',
+                      style: t.bodySmall?.copyWith(color: Couleurs.encre),
+                    ),
+                  ),
+                ],
+              ),
+            )
+          else
+            Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Text(
+                  _inscription ? 'Déjà inscrit ?' : 'Pas encore de compte ?',
+                  style: t.bodyMedium,
+                ),
+                TextButton(
+                  style: TextButton.styleFrom(foregroundColor: _couleur),
+                  onPressed: _chargement
+                      ? null
+                      : () => setState(() {
                           _inscription = !_inscription;
                           _message = null;
                         }),
-                child: Text(_inscription ? 'Se connecter' : 'Créer un compte patient'),
-              ),
-            ],
-          ),
-          if (_inscription) ...[
+                  child: Text(
+                    _inscription ? 'Se connecter' : 'Créer un compte patient',
+                  ),
+                ),
+              ],
+            ),
+          if (_inscription && _role == null) ...[
             const SizedBox(height: 8),
             Text(
               'Vous êtes pharmacien, médecin ou infirmier ? L\'inscription professionnelle '
@@ -344,19 +515,40 @@ class _EcranConnexionState extends State<EcranConnexion> {
   }
 }
 
-/// Panneau de gauche (grand écran) : rappel de la marque et des engagements.
+/// Panneau de gauche (grand écran) : la marque, ou l'espace choisi sur l'accueil.
 class _PanneauMarque extends StatelessWidget {
-  const _PanneauMarque();
+  const _PanneauMarque({required this.espace, required this.couleur});
+  final _Espace? espace;
+  final Color couleur;
 
   @override
   Widget build(BuildContext context) {
     final t = Theme.of(context).textTheme;
+    final e = espace;
+    final points =
+        e?.points ??
+        const [
+          (Icons.verified_user_rounded, 'Identité des professionnels vérifiée'),
+          (Icons.lock_rounded, 'Vos documents restent privés'),
+          (
+            Icons.notifications_active_rounded,
+            'Rappels et alertes en temps utile',
+          ),
+        ];
+    final fonce = Color.lerp(couleur, Colors.black, 0.35)!;
+    final nuit = Color.lerp(couleur, const Color(0xFF020617), 0.72)!;
     return Container(
-      decoration: const BoxDecoration(
+      decoration: BoxDecoration(
         gradient: LinearGradient(
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
-          colors: [Color(0xFF13A892), Couleurs.primaireFonce, Color(0xFF07473F)],
+          colors: e == null
+              ? const [
+                  Color(0xFF13A892),
+                  Couleurs.primaireFonce,
+                  Color(0xFF07473F),
+                ]
+              : [couleur, fonce, nuit],
         ),
       ),
       padding: const EdgeInsets.all(48),
@@ -365,19 +557,46 @@ class _PanneauMarque extends StatelessWidget {
         children: [
           const Logo(clair: true),
           const Spacer(),
-          Text('Votre santé,\nà portée de main.',
-              style: t.displaySmall?.copyWith(color: Colors.white)),
+          if (e != null) ...[
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+              decoration: BoxDecoration(
+                color: Colors.white.withValues(alpha: 0.14),
+                borderRadius: BorderRadius.circular(100),
+                border: Border.all(color: Colors.white.withValues(alpha: 0.25)),
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(e.icone, size: 16, color: Colors.white),
+                  const SizedBox(width: 8),
+                  Text(
+                    e.nom.toUpperCase(),
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontWeight: FontWeight.w800,
+                      fontSize: 12,
+                      letterSpacing: 1.4,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 20),
+          ],
+          Text(
+            e == null ? 'Votre santé,\nà portée de main.' : e.titre,
+            style: t.displaySmall?.copyWith(color: Colors.white),
+          ),
           const SizedBox(height: 20),
           Text(
-            'Pharmacies, médecins et infirmiers vérifiés, réunis dans une seule application.',
-            style: t.bodyLarge?.copyWith(color: Colors.white.withValues(alpha: 0.85)),
+            e?.texte ?? 'Pharmacies, médecins et infirmiers vérifiés, réunis dans une seule application.',
+            style: t.bodyLarge?.copyWith(
+              color: Colors.white.withValues(alpha: 0.85),
+            ),
           ),
           const SizedBox(height: 32),
-          for (final (icone, texte) in const [
-            (Icons.verified_user_rounded, 'Identité des professionnels vérifiée'),
-            (Icons.lock_rounded, 'Vos documents restent privés'),
-            (Icons.notifications_active_rounded, 'Rappels et alertes en temps utile'),
-          ])
+          for (final (icone, texte) in points)
             Padding(
               padding: const EdgeInsets.only(bottom: 14),
               child: Row(
@@ -391,15 +610,21 @@ class _PanneauMarque extends StatelessWidget {
                     child: Icon(icone, color: Colors.white, size: 18),
                   ),
                   const SizedBox(width: 12),
-                  Text(texte,
-                      style: t.titleSmall?.copyWith(
-                          color: Colors.white, fontWeight: FontWeight.w600)),
+                  Text(
+                    texte,
+                    style: t.titleSmall?.copyWith(
+                      color: Colors.white,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
                 ],
               ),
             ),
           const Spacer(),
-          Text('Urgence : 190 (SAMU) · 198 (Protection civile)',
-              style: t.bodySmall?.copyWith(color: Colors.white70)),
+          Text(
+            'Urgence : 190 (SAMU) · 198 (Protection civile)',
+            style: t.bodySmall?.copyWith(color: Colors.white70),
+          ),
         ],
       ),
     );
@@ -412,11 +637,11 @@ class _BadgeRole extends StatelessWidget {
   final RoleUtilisateur role;
 
   String get _libelle => switch (role) {
-        RoleUtilisateur.client => 'Espace Patient',
-        RoleUtilisateur.pharmacien => 'Espace Pharmacie',
-        RoleUtilisateur.medecin => 'Espace Médecin',
-        RoleUtilisateur.infirmier => 'Espace Infirmier',
-      };
+    RoleUtilisateur.client => 'Espace Patient',
+    RoleUtilisateur.pharmacien => 'Espace Pharmacie',
+    RoleUtilisateur.medecin => 'Espace Médecin',
+    RoleUtilisateur.infirmier => 'Espace Infirmier',
+  };
 
   @override
   Widget build(BuildContext context) {
@@ -439,8 +664,14 @@ class _BadgeRole extends StatelessWidget {
               decoration: BoxDecoration(color: c, shape: BoxShape.circle),
             ),
             const SizedBox(width: 8),
-            Text(_libelle,
-                style: TextStyle(color: c, fontWeight: FontWeight.w700, fontSize: 13)),
+            Text(
+              _libelle,
+              style: TextStyle(
+                color: c,
+                fontWeight: FontWeight.w700,
+                fontSize: 13,
+              ),
+            ),
           ],
         ),
       ),

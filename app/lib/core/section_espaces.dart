@@ -1,3 +1,4 @@
+import 'package:flutter/gestures.dart' show PointerHoverEvent;
 import 'package:material_ui/material_ui.dart';
 
 import 'role.dart';
@@ -341,7 +342,12 @@ class _Grille extends CustomPainter {
 // ───────────────────────────────── Données ─────────────────────────────────
 
 class _Ctx {
-  const _Ctx({required this.accent, required this.fonce, required this.pop, required this.carte});
+  const _Ctx({
+    required this.accent,
+    required this.fonce,
+    required this.pop,
+    required this.carte,
+  });
   final Color accent;
   final Color fonce;
 
@@ -350,6 +356,9 @@ class _Ctx {
 
   /// Progression 0 → 1 du tracé de la mini-carte.
   final double carte;
+
+  /// Badge posé à sa place : il apparaît en « pop », puis reste fixe.
+  Widget pose(int j, Widget child) => pop(j, child);
 }
 
 class _Spec {
@@ -436,6 +445,22 @@ class _CarteEspace extends StatefulWidget {
 
 class _CarteEspaceState extends State<_CarteEspace> {
   bool _survol = false;
+  Offset _incl = Offset.zero;
+
+  void _suivre(PointerHoverEvent e) {
+    final taille = context.size;
+    if (taille == null || taille.isEmpty) return;
+    setState(() => _incl = Offset(
+          (e.localPosition.dx / taille.width * 2 - 1).clamp(-1.0, 1.0),
+          (e.localPosition.dy / taille.height * 2 - 1).clamp(-1.0, 1.0),
+        ));
+  }
+
+  /// Inclinaison 3D qui suit la souris, et légère montée au survol.
+  Matrix4 get _matrice => Matrix4.translationValues(0, _survol ? -8 : 0, 0)
+    ..setEntry(3, 2, 0.0011)
+    ..rotateX(-_incl.dy * 0.08)
+    ..rotateY(_incl.dx * 0.10);
 
   @override
   Widget build(BuildContext context) {
@@ -471,11 +496,16 @@ class _CarteEspaceState extends State<_CarteEspace> {
               scale: 0.96 + 0.04 * e,
               child: MouseRegion(
                 onEnter: (_) => setState(() => _survol = true),
-                onExit: (_) => setState(() => _survol = false),
+                onHover: _suivre,
+                onExit: (_) => setState(() {
+                  _survol = false;
+                  _incl = Offset.zero;
+                }),
                 child: AnimatedContainer(
                   duration: const Duration(milliseconds: 260),
                   curve: _courbe,
-                  transform: Matrix4.translationValues(0, _survol ? -6 : 0, 0),
+                  transform: _matrice,
+                  transformAlignment: Alignment.center,
                   padding: const EdgeInsets.all(20),
                   decoration: BoxDecoration(
                     color: Colors.white,
@@ -526,15 +556,7 @@ class _CarteEspaceState extends State<_CarteEspace> {
                       Text(s.titre,
                           style: t.headlineSmall?.copyWith(fontSize: 21, color: _C.encre, height: 1.15)),
                       const SizedBox(height: 16),
-                      Container(
-                        padding: const EdgeInsets.all(12),
-                        decoration: BoxDecoration(
-                          color: _C.fond,
-                          borderRadius: BorderRadius.circular(14),
-                          border: Border.all(color: _C.bordure),
-                        ),
-                        child: s.mockup(ctx),
-                      ),
+                      SizedBox(height: _hauteurScene, child: s.mockup(ctx)),
                       const SizedBox(height: 18),
                       _BoutonAcces(
                         libelle: s.cta,
@@ -618,313 +640,511 @@ class _BoutonAccesState extends State<_BoutonAcces> {
 const _titreMini = TextStyle(fontSize: 12.5, fontWeight: FontWeight.w800, color: _C.encre);
 const _sousMini = TextStyle(fontSize: 10.5, fontWeight: FontWeight.w500, color: _C.encreDouce);
 
-const _gap = SizedBox(height: 8);
+const _hauteurScene = 226.0;
 
-Widget _mockPatient(_Ctx x) => Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        x.pop(
-          0,
-          Row(
-            children: [
-              Container(
-                width: 34,
-                height: 34,
-                alignment: Alignment.center,
-                decoration: BoxDecoration(
-                  gradient: LinearGradient(colors: [x.accent, x.fonce]),
-                  shape: BoxShape.circle,
-                ),
-                child: const Text('S', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w800)),
-              ),
-              const SizedBox(width: 10),
-              const Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text('Sonia B.', style: _titreMini),
-                  SizedBox(height: 1),
-                  Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(Icons.place_rounded, size: 11, color: _C.encreDouce),
-                      SizedBox(width: 2),
-                      Text('Monastir', style: _sousMini),
-                    ],
-                  ),
-                ],
-              ),
-            ],
-          ),
-        ),
-        const SizedBox(height: 12),
-        x.pop(
-          1,
-          _Pastille(
-            icone: Icons.local_pharmacy_rounded,
-            couleur: x.accent,
-            texte: 'Pharmacie de garde • Réservé (1 boîte, FEFO)',
-          ),
-        ),
-        _gap,
-        x.pop(
-          2,
-          const _Pastille(
-            icone: Icons.medication_rounded,
-            couleur: Color(0xFF16A34A),
-            texte: 'Doliprane 1000mg • Dispo',
-            fin: _PointVert(),
-          ),
-        ),
-        _gap,
-        x.pop(
-          3,
-          _Pastille(
-            icone: Icons.folder_shared_rounded,
-            couleur: x.fonce,
-            texte: 'Dossier Médical partagé',
-            fin: const Icon(Icons.chevron_right_rounded, size: 18, color: _C.encreDouce),
-          ),
-        ),
-      ],
+Widget _avatar(_Ctx x, String lettre) => Container(
+      width: 30,
+      height: 30,
+      alignment: Alignment.center,
+      decoration: BoxDecoration(
+        gradient: LinearGradient(colors: [x.accent, x.fonce]),
+        shape: BoxShape.circle,
+      ),
+      child: Text(lettre, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 13)),
     );
 
-Widget _mockPharmacie(_Ctx x) => Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        x.pop(
-          0,
-          Row(
-            children: [
-              Icon(Icons.inventory_2_rounded, size: 15, color: x.fonce),
-              const SizedBox(width: 7),
-              const Expanded(child: Text('Stock par lots (FEFO)', style: _titreMini)),
-            ],
-          ),
-        ),
-        _gap,
-        x.pop(
-          1,
-          _Pastille(
-            icone: Icons.point_of_sale_rounded,
-            couleur: x.accent,
-            texte: 'Caisse • Connectée (Monastir Ville)',
-            fin: const _PointVert(),
-          ),
-        ),
-        _gap,
-        x.pop(
-          2,
-          Container(
-            padding: const EdgeInsets.fromLTRB(12, 10, 10, 10),
-            decoration: BoxDecoration(
-              color: Colors.white,
-              borderRadius: BorderRadius.circular(12),
-              border: Border.all(color: _C.bordure),
-            ),
-            child: Row(
-              children: [
-                const Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text('Médicament lot', style: _sousMini),
-                      SizedBox(height: 2),
-                      Text('Lot #20412', style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w800)),
-                    ],
-                  ),
-                ),
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
-                  decoration: BoxDecoration(
-                    color: const Color(0xFFFEF3C7),
-                    borderRadius: BorderRadius.circular(8),
-                  ),
-                  child: const Text('Exp: 12/2026',
-                      style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w800, color: Color(0xFFB45309))),
-                ),
-              ],
-            ),
-          ),
-        ),
-        _gap,
-        x.pop(3, _Compteur(valeur: '3', texte: 'Réservations en attente', couleur: x.accent)),
-      ],
-    );
-
-Widget _mockMedecin(_Ctx x) => Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        x.pop(
-          0,
-          Container(
-            padding: const EdgeInsets.all(10),
-            decoration: BoxDecoration(
-              color: Colors.white,
-              borderRadius: BorderRadius.circular(12),
-              border: Border.all(color: _C.bordure),
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
+Widget _mockPatient(_Ctx x) => LayoutBuilder(builder: (context, c) {
+      final w = c.maxWidth;
+      return Stack(
+        clipBehavior: Clip.none,
+        children: [
+          Positioned(
+            left: w * 0.14,
+            right: 0,
+            top: 4,
+            child: x.pose(
+              0,
+              _Fenetre(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    Icon(Icons.calendar_month_rounded, size: 15, color: x.fonce),
-                    const SizedBox(width: 7),
-                    const Text('Agenda', style: _titreMini),
-                    const Spacer(),
-                    const Text("Aujourd'hui", style: _sousMini),
+                    Row(
+                      children: [
+                        _avatar(x, 'S'),
+                        const SizedBox(width: 9),
+                        const Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text('Sonia B.', style: _titreMini),
+                            Text('Monastir', style: _sousMini),
+                          ],
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 120),
+                    Row(
+                      children: [
+                        _IconeCarree(Icons.folder_shared_rounded, x.fonce),
+                        const SizedBox(width: 8),
+                        const Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text('Dossier Médical', maxLines: 1, overflow: TextOverflow.ellipsis, style: _titreMini),
+                              Text('partagé', maxLines: 1, overflow: TextOverflow.ellipsis, style: _sousMini),
+                            ],
+                          ),
+                        ),
+                        const Icon(Icons.chevron_right_rounded, size: 18, color: _C.encreDouce),
+                      ],
+                    ),
                   ],
                 ),
-                const SizedBox(height: 10),
-                SizedBox(
-                  height: 38,
-                  child: Row(
-                    children: [
-                      Container(
-                        width: 3,
-                        decoration: BoxDecoration(color: x.accent, borderRadius: BorderRadius.circular(3)),
+              ),
+            ),
+          ),
+          Positioned(
+            right: -12,
+            top: 54,
+            child: x.pose(
+              1,
+              _Puce(
+                icone: Icons.local_pharmacy_rounded,
+                couleur: x.accent,
+                texte: 'Pharmacie de garde',
+                suite: 'Réservé',
+                sous: '(1 boîte, FEFO)',
+                largeurMax: w * 0.92,
+              ),
+            ),
+          ),
+          Positioned(
+            left: -12,
+            top: 108,
+            child: x.pose(
+              2,
+              _Puce(
+                icone: Icons.medication_rounded,
+                couleur: const Color(0xFF16A34A),
+                texte: 'Doliprane 1000mg',
+                suite: 'Dispo',
+                fin: const _PointVert(),
+                largeurMax: w * 0.92,
+              ),
+            ),
+          ),
+        ],
+      );
+    });
+
+Widget _mockPharmacie(_Ctx x) => LayoutBuilder(builder: (context, c) {
+      final w = c.maxWidth;
+      return Stack(
+        clipBehavior: Clip.none,
+        children: [
+          Positioned(
+            left: w * 0.10,
+            right: w * 0.02,
+            top: 4,
+            child: x.pose(
+              0,
+              _Fenetre(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Row(
+                      children: [
+                        Icon(Icons.inventory_2_rounded, size: 14, color: x.fonce),
+                        const SizedBox(width: 6),
+                        const Expanded(
+                          child: Text('Stock par lots (FEFO)',
+                              maxLines: 1, overflow: TextOverflow.ellipsis, style: _titreMini),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 10),
+                    const Text('Vente de caisse', style: _sousMini),
+                    const Text('#8841', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: _C.encre)),
+                    const SizedBox(height: 8),
+                    Container(
+                      height: 6,
+                      alignment: Alignment.centerLeft,
+                      decoration: BoxDecoration(color: _C.bordure, borderRadius: BorderRadius.circular(3)),
+                      child: FractionallySizedBox(
+                        widthFactor: 0.25 + 0.45 * x.carte,
+                        child: Container(
+                          decoration: BoxDecoration(color: x.accent, borderRadius: BorderRadius.circular(3)),
+                        ),
                       ),
-                      const SizedBox(width: 10),
-                      const Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          mainAxisAlignment: MainAxisAlignment.center,
+                    ),
+                    const SizedBox(height: 72),
+                  ],
+                ),
+              ),
+            ),
+          ),
+          Positioned(
+            right: -12,
+            top: 48,
+            child: x.pose(
+              1,
+              _Puce(
+                icone: Icons.sync_alt_rounded,
+                couleur: x.accent,
+                texte: 'Caisse',
+                suite: 'Connectée',
+                sous: '(Monastir Ville)',
+                largeurMax: w * 0.8,
+              ),
+            ),
+          ),
+          Positioned(
+            left: -12,
+            top: 112,
+            child: x.pose(
+              2,
+              _Puce(
+                icone: Icons.medication_liquid_rounded,
+                couleur: x.fonce,
+                teinte: false,
+                texte: 'Médicament lot',
+                sous: 'Lot #20412 — Exp: 12/2026',
+                largeurMax: w * 0.92,
+              ),
+            ),
+          ),
+          Positioned(
+            left: 0,
+            right: 0,
+            top: 190,
+            child: Center(
+              child: x.pose(3, const _PetitePilule('3 Réservations en attente')),
+            ),
+          ),
+        ],
+      );
+    });
+
+Widget _ligneAgenda(String heure, Widget contenu) => Row(
+      children: [
+        SizedBox(width: 34, child: Text(heure, style: _sousMini)),
+        Expanded(child: contenu),
+      ],
+    );
+
+Widget _mockMedecin(_Ctx x) => LayoutBuilder(builder: (context, c) {
+      final w = c.maxWidth;
+      final vide = Container(height: 1, color: _C.bordure);
+      return Stack(
+        clipBehavior: Clip.none,
+        children: [
+          Positioned(
+            left: w * 0.04,
+            right: w * 0.08,
+            top: 4,
+            child: x.pose(
+              0,
+              _Fenetre(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Row(
+                      children: [
+                        Icon(Icons.calendar_month_rounded, size: 14, color: x.fonce),
+                        const SizedBox(width: 6),
+                        const Text('Agenda', style: _titreMini),
+                        const Spacer(),
+                        const Text("Aujourd'hui", style: _sousMini),
+                      ],
+                    ),
+                    const SizedBox(height: 10),
+                    _ligneAgenda(
+                      '14:30',
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 5),
+                        decoration: BoxDecoration(
+                          color: x.accent.withValues(alpha: 0.08),
+                          borderRadius: BorderRadius.circular(6),
+                          border: Border(left: BorderSide(color: x.accent, width: 2.5)),
+                        ),
+                        child: Text('Consultation Dr. Trabelsi',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w700, color: x.fonce)),
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    _ligneAgenda('13:30', vide),
+                    const SizedBox(height: 14),
+                    _ligneAgenda('16:30', vide),
+                    const SizedBox(height: 14),
+                    Container(height: 1, color: _C.bordure),
+                    const SizedBox(height: 10),
+                    Row(
+                      children: [
+                        _avatar(x, 'K'),
+                        const SizedBox(width: 8),
+                        const Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text('Histoire patient', maxLines: 1, overflow: TextOverflow.ellipsis, style: _titreMini),
+                              Text('Historique partagé', maxLines: 1, overflow: TextOverflow.ellipsis, style: _sousMini),
+                            ],
+                          ),
+                        ),
+                        Icon(Icons.monitor_heart_rounded, size: 17, color: x.accent),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+          Positioned(
+            right: -14,
+            top: 82,
+            child: x.pose(
+              1,
+              _Puce(
+                icone: Icons.event_available_rounded,
+                couleur: x.accent,
+                texte: 'Demande de RDV',
+                suite: 'Confirmer',
+                largeurMax: w * 0.92,
+              ),
+            ),
+          ),
+        ],
+      );
+    });
+
+Widget _mockInfirmier(_Ctx x) => LayoutBuilder(builder: (context, c) {
+      final w = c.maxWidth;
+      return Stack(
+        clipBehavior: Clip.none,
+        children: [
+          Positioned(
+            left: w * 0.12,
+            right: 0,
+            top: 4,
+            child: x.pose(
+              0,
+              _Fenetre(
+                padding: const EdgeInsets.all(8),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(2, 2, 2, 8),
+                      child: Row(
+                        children: [
+                          Icon(Icons.place_rounded, size: 14, color: x.fonce),
+                          const SizedBox(width: 5),
+                          const Expanded(
+                            child: Text('Tournée Monastir / Skanes',
+                                maxLines: 1, overflow: TextOverflow.ellipsis, style: _titreMini),
+                          ),
+                        ],
+                      ),
+                    ),
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(9),
+                      child: SizedBox(
+                        height: 80,
+                        child: Stack(
+                          fit: StackFit.expand,
                           children: [
-                            Text('14:30', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w800)),
-                            SizedBox(height: 2),
-                            Text('Consultation • Dr. Trabelsi', style: _sousMini, maxLines: 1),
+                            CustomPaint(painter: _MiniCarte(x.carte, x.accent)),
+                            const Positioned(left: 6, bottom: 4, child: _EtiquetteCarte('Monastir')),
+                            const Positioned(right: 6, top: 4, child: _EtiquetteCarte('Skanes')),
                           ],
                         ),
                       ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-        _gap,
-        x.pop(
-          1,
-          _Pastille(
-            icone: Icons.event_available_rounded,
-            couleur: x.accent,
-            texte: 'Demande de RDV',
-            fin: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
-              decoration: BoxDecoration(color: x.accent, borderRadius: BorderRadius.circular(100)),
-              child: const Text('Confirmer',
-                  style: TextStyle(color: Colors.white, fontSize: 10.5, fontWeight: FontWeight.w800)),
-            ),
-          ),
-        ),
-        _gap,
-        x.pop(
-          2,
-          Container(
-            padding: const EdgeInsets.all(10),
-            decoration: BoxDecoration(
-              color: Colors.white,
-              borderRadius: BorderRadius.circular(12),
-              border: Border.all(color: _C.bordure),
-            ),
-            child: Row(
-              children: [
-                Container(
-                  width: 28,
-                  height: 28,
-                  decoration: BoxDecoration(
-                    color: x.accent.withValues(alpha: 0.12),
-                    borderRadius: BorderRadius.circular(9),
-                  ),
-                  child: Icon(Icons.description_rounded, size: 15, color: x.accent),
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      const Text('Histoire patient', style: _titreMini),
-                      const SizedBox(height: 6),
-                      _Squelette(largeur: 90),
-                      const SizedBox(height: 4),
-                      _Squelette(largeur: 56),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ],
-    );
-
-Widget _mockInfirmier(_Ctx x) => Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        x.pop(
-          0,
-          Container(
-            padding: const EdgeInsets.all(8),
-            decoration: BoxDecoration(
-              color: Colors.white,
-              borderRadius: BorderRadius.circular(12),
-              border: Border.all(color: _C.bordure),
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(2, 2, 2, 8),
-                  child: Row(
-                    children: [
-                      Icon(Icons.map_rounded, size: 14, color: x.fonce),
-                      const SizedBox(width: 6),
-                      const Expanded(
-                        child: Text('Tournée Monastir / Skanes',
-                            maxLines: 1, overflow: TextOverflow.ellipsis, style: _titreMini),
-                      ),
-                    ],
-                  ),
-                ),
-                ClipRRect(
-                  borderRadius: BorderRadius.circular(9),
-                  child: SizedBox(
-                    height: 84,
-                    child: Stack(
-                      fit: StackFit.expand,
-                      children: [
-                        CustomPaint(painter: _MiniCarte(x.carte, x.accent)),
-                        const Positioned(left: 6, bottom: 4, child: _EtiquetteCarte('Monastir')),
-                        const Positioned(right: 6, top: 4, child: _EtiquetteCarte('Skanes')),
-                      ],
                     ),
-                  ),
+                  ],
                 ),
-              ],
+              ),
             ),
           ),
-        ),
-        _gap,
-        x.pop(
-          1,
-          _Pastille(icone: Icons.water_drop_rounded, couleur: x.accent, texte: 'Prise de sang • 17:00'),
-        ),
-        _gap,
-        x.pop(
-          2,
-          const _Pastille(
-            icone: Icons.verified_rounded,
-            couleur: Color(0xFF16A34A),
-            texte: 'Ordonnance papier vérifiée ✓',
+          Positioned(
+            left: -12,
+            top: 88,
+            child: x.pose(
+              1,
+              _Puce(
+                icone: Icons.bloodtype_rounded,
+                couleur: const Color(0xFFDC2626),
+                texte: 'Prise de sang',
+                suite: '17:00',
+                largeurMax: w * 0.9,
+              ),
+            ),
           ),
-        ),
-        _gap,
-        x.pop(3, _Compteur(valeur: '2', texte: "Visites aujourd'hui", couleur: x.accent)),
-      ],
-    );
+          Positioned(
+            left: w * 0.14,
+            top: 142,
+            child: x.pose(
+              2,
+              _Puce(
+                icone: Icons.verified_rounded,
+                couleur: const Color(0xFF16A34A),
+                teinte: false,
+                texte: 'Ordonnance papier vérifiée',
+                fin: const Icon(Icons.check_rounded, size: 13, color: Color(0xFF16A34A)),
+                largeurMax: w * 0.86,
+              ),
+            ),
+          ),
+          Positioned(
+            left: w * 0.14,
+            top: 192,
+            child: x.pose(3, const _PetitePilule("2 Visites aujourd'hui")),
+          ),
+        ],
+      );
+    });
 
 // ───────────────────────────────── Petits éléments ─────────────────────────────────
+
+/// Petite fenêtre d'application (le « fond » de chaque scène).
+class _Fenetre extends StatelessWidget {
+  const _Fenetre({required this.child, this.padding = const EdgeInsets.all(10)});
+  final Widget child;
+  final EdgeInsets padding;
+
+  @override
+  Widget build(BuildContext context) => Container(
+        padding: padding,
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(color: _C.bordure),
+          boxShadow: const [
+            BoxShadow(color: Color(0x140F172A), blurRadius: 26, spreadRadius: -8, offset: Offset(0, 14)),
+          ],
+        ),
+        child: child,
+      );
+}
+
+/// Badge posé à cheval sur la fenêtre, avec une ombre teintée.
+class _Puce extends StatelessWidget {
+  const _Puce({
+    required this.icone,
+    required this.couleur,
+    required this.texte,
+    this.suite,
+    this.sous,
+    this.fin,
+    this.teinte = true,
+    this.largeurMax = 210,
+  });
+  final IconData icone;
+  final Color couleur;
+  final String texte;
+  final String? suite;
+  final String? sous;
+  final Widget? fin;
+  final bool teinte;
+  final double largeurMax;
+
+  @override
+  Widget build(BuildContext context) => ConstrainedBox(
+        constraints: BoxConstraints(maxWidth: largeurMax),
+        child: Container(
+          padding: const EdgeInsets.fromLTRB(7, 7, 10, 7),
+          decoration: BoxDecoration(
+            color: teinte ? Color.alphaBlend(couleur.withValues(alpha: 0.09), Colors.white) : Colors.white,
+            borderRadius: BorderRadius.circular(11),
+            border: Border.all(color: teinte ? couleur.withValues(alpha: 0.34) : _C.bordure),
+            boxShadow: [
+              BoxShadow(
+                  color: couleur.withValues(alpha: 0.20), blurRadius: 22, spreadRadius: -6, offset: const Offset(0, 12)),
+              const BoxShadow(color: Color(0x0F0F172A), blurRadius: 4, offset: Offset(0, 1)),
+            ],
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                width: 22,
+                height: 22,
+                decoration: BoxDecoration(
+                  color: couleur.withValues(alpha: 0.14),
+                  borderRadius: BorderRadius.circular(7),
+                ),
+                child: Icon(icone, size: 13, color: couleur),
+              ),
+              const SizedBox(width: 7),
+              Flexible(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text.rich(
+                      TextSpan(
+                        text: texte,
+                        children: [
+                          if (suite != null)
+                            TextSpan(text: ' • $suite', style: TextStyle(color: couleur)),
+                        ],
+                      ),
+                      style: const TextStyle(
+                          fontSize: 10.8, fontWeight: FontWeight.w700, height: 1.25, color: _C.encre),
+                    ),
+                    if (sous != null) Text(sous!, style: _sousMini),
+                  ],
+                ),
+              ),
+              if (fin != null) ...[const SizedBox(width: 6), fin!],
+            ],
+          ),
+        ),
+      );
+}
+
+class _PetitePilule extends StatelessWidget {
+  const _PetitePilule(this.texte);
+  final String texte;
+
+  @override
+  Widget build(BuildContext context) => Container(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(100),
+          border: Border.all(color: _C.bordure),
+          boxShadow: const [BoxShadow(color: Color(0x0F0F172A), blurRadius: 10, offset: Offset(0, 4))],
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Icon(Icons.schedule_rounded, size: 12, color: _C.encreDouce),
+            const SizedBox(width: 5),
+            Text(texte,
+                style: const TextStyle(fontSize: 10.5, fontWeight: FontWeight.w600, color: _C.encreDouce)),
+          ],
+        ),
+      );
+}
+
+class _IconeCarree extends StatelessWidget {
+  const _IconeCarree(this.icone, this.couleur);
+  final IconData icone;
+  final Color couleur;
+
+  @override
+  Widget build(BuildContext context) => Container(
+        width: 26,
+        height: 26,
+        decoration: BoxDecoration(
+          color: couleur.withValues(alpha: 0.12),
+          borderRadius: BorderRadius.circular(8),
+        ),
+        child: Icon(icone, size: 14, color: couleur),
+      );
+}
 
 class _Point extends StatelessWidget {
   const _Point(this.couleur, this.taille);
@@ -950,95 +1170,6 @@ class _PointVert extends StatelessWidget {
           color: Color(0xFF22C55E),
           shape: BoxShape.circle,
           boxShadow: [BoxShadow(color: Color(0x5922C55E), blurRadius: 0, spreadRadius: 3)],
-        ),
-      );
-}
-
-class _Pastille extends StatelessWidget {
-  const _Pastille({required this.icone, required this.couleur, required this.texte, this.fin});
-  final IconData icone;
-  final Color couleur;
-  final String texte;
-  final Widget? fin;
-
-  @override
-  Widget build(BuildContext context) => Container(
-        padding: const EdgeInsets.fromLTRB(8, 8, 10, 8),
-        decoration: BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.circular(12),
-          border: Border.all(color: _C.bordure),
-        ),
-        child: Row(
-          children: [
-            Container(
-              width: 24,
-              height: 24,
-              decoration: BoxDecoration(
-                color: couleur.withValues(alpha: 0.12),
-                borderRadius: BorderRadius.circular(8),
-              ),
-              child: Icon(icone, size: 14, color: couleur),
-            ),
-            const SizedBox(width: 8),
-            Expanded(
-              child: Text(
-                texte,
-                style: const TextStyle(
-                    fontSize: 11.5, fontWeight: FontWeight.w600, height: 1.3, color: _C.encre),
-              ),
-            ),
-            if (fin != null) ...[const SizedBox(width: 6), fin!],
-          ],
-        ),
-      );
-}
-
-class _Compteur extends StatelessWidget {
-  const _Compteur({required this.valeur, required this.texte, required this.couleur});
-  final String valeur;
-  final String texte;
-  final Color couleur;
-
-  @override
-  Widget build(BuildContext context) => Container(
-        padding: const EdgeInsets.fromLTRB(8, 8, 10, 8),
-        decoration: BoxDecoration(
-          color: couleur.withValues(alpha: 0.08),
-          borderRadius: BorderRadius.circular(12),
-          border: Border.all(color: couleur.withValues(alpha: 0.22)),
-        ),
-        child: Row(
-          children: [
-            Container(
-              width: 26,
-              height: 26,
-              alignment: Alignment.center,
-              decoration: BoxDecoration(color: couleur, shape: BoxShape.circle),
-              child: Text(valeur,
-                  style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 12.5)),
-            ),
-            const SizedBox(width: 9),
-            Expanded(
-              child: Text(texte,
-                  style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: _C.encre)),
-            ),
-          ],
-        ),
-      );
-}
-
-class _Squelette extends StatelessWidget {
-  const _Squelette({required this.largeur});
-  final double largeur;
-
-  @override
-  Widget build(BuildContext context) => Align(
-        alignment: Alignment.centerLeft,
-        child: Container(
-          width: largeur,
-          height: 6,
-          decoration: BoxDecoration(color: _C.bordure, borderRadius: BorderRadius.circular(3)),
         ),
       );
 }
