@@ -1,12 +1,136 @@
 import 'package:flutter/material.dart';
-import '../../core/ecran_espace.dart';
-class ClientAccueil extends StatelessWidget {
-const ClientAccueil({super.key});
-@override
-Widget build(BuildContext context) {
-return const EcranEspace(
-titre: 'Espace client',
-corps: Center(child: Text('Espace client : a construire')),
-);
+
+import 'authentification/composants_auth.dart';
+import 'compte/page_profil.dart';
+import 'pharmacies/page_explorer.dart';
+import 'sante_ia/page_scanner.dart';
+import 'sante_ia/page_sante_ia.dart';
+import 'sante_rendez_vous/page_rendez_vous.dart';
+
+/// Squelette de l'espace client : 4 onglets + bouton central « Scanner ».
+class ClientAccueil extends StatefulWidget {
+  const ClientAccueil({super.key});
+
+  @override
+  State<ClientAccueil> createState() => _ClientAccueilState();
 }
+
+class _ClientAccueilState extends State<ClientAccueil> {
+  int _index = 0;
+
+  static const _pages = <Widget>[
+    PageExplorer(),
+    PageSanteIa(),
+    PageRendezVous(),
+    PageProfil(),
+  ];
+
+  void _ouvrirScanner() {
+    Navigator.of(context)
+        .push(MaterialPageRoute(builder: (_) => const PageScanner()));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      body: IndexedStack(index: _index, children: _pages),
+      bottomNavigationBar: _barre(),
+    );
+  }
+
+  Widget _barre() {
+    Widget onglet(int i, IconData icone, String texte) {
+      final actif = _index == i;
+      return Expanded(
+        child: InkWell(
+          onTap: () => setState(() => _index = i),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 8),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(icone, color: actif ? authBleu : const Color(0xFF8FA3C4)),
+                const SizedBox(height: 2),
+                Text(texte,
+                    style: TextStyle(
+                        fontSize: 11,
+                        fontWeight: actif ? FontWeight.w700 : FontWeight.w500,
+                        color: actif ? authBleu : const Color(0xFF8FA3C4))),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
+
+    return SafeArea(
+      top: false,
+      child: SizedBox(
+        height: 84,
+        child: Stack(
+          clipBehavior: Clip.none,
+          alignment: Alignment.bottomCenter,
+          children: [
+            Container(
+              height: 68,
+              margin: const EdgeInsets.fromLTRB(12, 0, 12, 8),
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(28),
+                boxShadow: const [
+                  BoxShadow(
+                      color: Color(0x260B3A8C),
+                      blurRadius: 18,
+                      offset: Offset(0, 6))
+                ],
+              ),
+              child: Row(
+                children: [
+                  onglet(0, Icons.location_on, 'Explorer'),
+                  onglet(1, Icons.psychology_alt_outlined, 'IA Santé'),
+                  const Expanded(child: SizedBox()), // place du bouton central
+                  onglet(2, Icons.calendar_month_outlined, 'RDV'),
+                  onglet(3, Icons.person, 'Profil'),
+                ],
+              ),
+            ),
+            Positioned(
+              top: 0,
+              child: GestureDetector(
+                onTap: _ouvrirScanner,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Container(
+                      width: 62,
+                      height: 62,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        color: authBleu,
+                        border: Border.all(color: Colors.white, width: 4),
+                        boxShadow: const [
+                          BoxShadow(
+                              color: Color(0x660B3A8C),
+                              blurRadius: 14,
+                              offset: Offset(0, 4))
+                        ],
+                      ),
+                      child: const Icon(Icons.qr_code_scanner,
+                          color: Colors.white, size: 30),
+                    ),
+                    const SizedBox(height: 2),
+                    const Text('Scanner',
+                        style: TextStyle(
+                            fontSize: 11,
+                            fontWeight: FontWeight.w600,
+                            color: authBleu)),
+                  ],
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 }

@@ -1,0 +1,540 @@
+import 'package:flutter/material.dart';
+
+// ---------- Couleurs et assets partagés par les pages d'authentification ----------
+
+const Color authBleu = Color(0xFF0B3A8C);
+const Color authBleuFonce = Color(0xFF0A2A66);
+const Color authBleuVif = Color(0xFF2F7BD6);
+const Color authBordure = Color(0xFFC9D8F0);
+const Color authOrange = Color(0xFFFFA800);
+const Color authOrangeFonce = Color(0xFFF59300);
+
+// Images optionnelles (assets/images/, déclarées dans pubspec.yaml).
+// Sans elles, des illustrations de remplacement s'affichent.
+const String authAssetLogo = 'assets/images/logo_sa7tik.png';
+const String authAssetHero = 'assets/images/login_hero.png';
+
+/// Champ arrondi identique à la page de connexion.
+InputDecoration champAuth(String hint, IconData icone, {Widget? suffixe}) {
+  OutlineInputBorder bordure(Color c) => OutlineInputBorder(
+        borderRadius: BorderRadius.circular(30),
+        borderSide: BorderSide(color: c, width: 1.2),
+      );
+  return InputDecoration(
+    hintText: hint,
+    hintStyle: const TextStyle(color: Color(0xFF7B8CA8), fontSize: 16),
+    prefixIcon: Icon(icone, color: authBleuFonce, size: 26),
+    suffixIcon: suffixe,
+    filled: true,
+    fillColor: const Color(0xFFF1F6FE),
+    contentPadding: const EdgeInsets.symmetric(vertical: 20, horizontal: 16),
+    border: bordure(authBordure),
+    enabledBorder: bordure(authBordure),
+    focusedBorder: bordure(authBleu),
+    errorBorder: bordure(Colors.red),
+    focusedErrorBorder: bordure(Colors.red),
+  );
+}
+
+/// Page d'authentification : fond, en-tête de marque, carte et bandeau du bas.
+class CadreAuth extends StatelessWidget {
+  /// Première ligne du titre (gras) et seconde ligne (italique bleue).
+  final String ligne1;
+  final String ligne2;
+  final String description;
+
+  /// null = pas d'onglets. true = onglet « Connexion » actif, false = « Créer un compte » actif.
+  final bool? connexionActif;
+  final VoidCallback? onConnexion;
+  final VoidCallback? onInscription;
+  final Widget enfant;
+
+  const CadreAuth({
+    super.key,
+    required this.ligne1,
+    required this.ligne2,
+    required this.description,
+    required this.enfant,
+    this.connexionActif,
+    this.onConnexion,
+    this.onInscription,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      body: FondAuth(
+        child: SafeArea(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.fromLTRB(18, 8, 18, 20),
+            child: Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 480),
+                child: Column(
+                  children: [
+                    _EnteteAuth(
+                        ligne1: ligne1, ligne2: ligne2, description: description),
+                    const SizedBox(height: 10),
+                    Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.fromLTRB(14, 14, 14, 18),
+                      decoration: BoxDecoration(
+                        color: const Color(0xE6FFFFFF),
+                        borderRadius: BorderRadius.circular(34),
+                        border:
+                            Border.all(color: const Color(0xFFFFFFFF), width: 1.5),
+                        boxShadow: const [
+                          BoxShadow(
+                              color: Color(0x1F0B3A8C),
+                              blurRadius: 28,
+                              offset: Offset(0, 10))
+                        ],
+                      ),
+                      child: Column(
+                        children: [
+                          if (connexionActif != null) ...[
+                            OngletsAuth(
+                              connexionActif: connexionActif!,
+                              onConnexion: onConnexion ?? () {},
+                              onInscription: onInscription ?? () {},
+                            ),
+                            const SizedBox(height: 18),
+                          ],
+                          enfant,
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _EnteteAuth extends StatelessWidget {
+  final String ligne1;
+  final String ligne2;
+  final String description;
+  const _EnteteAuth(
+      {required this.ligne1, required this.ligne2, required this.description});
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      height: 300,
+      child: Stack(
+        clipBehavior: Clip.none,
+        children: [
+          const Positioned(
+              right: -18, top: 120, width: 270, height: 152, child: PhotoMainsAuth()),
+          const Positioned(right: 120, top: 40, child: CoeurPulseAuth()),
+          Positioned.fill(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    IconButton(
+                      padding: EdgeInsets.zero,
+                      constraints: const BoxConstraints(),
+                      onPressed: () => Navigator.of(context).maybePop(),
+                      icon: const Icon(Icons.arrow_back, color: authBleuFonce),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 6),
+                Row(
+                  children: [
+                    SizedBox(
+                      width: 60,
+                      height: 60,
+                      child: Image.asset(
+                        authAssetLogo,
+                        fit: BoxFit.contain,
+                        errorBuilder: (_, __, ___) => const Icon(Icons.favorite,
+                            size: 54, color: authBleuVif),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    const Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text('Sa7tik',
+                            style: TextStyle(
+                                fontSize: 28,
+                                height: 1.0,
+                                fontWeight: FontWeight.w800,
+                                color: authBleuFonce)),
+                        Text('binydik',
+                            style: TextStyle(
+                                fontSize: 28,
+                                height: 1.05,
+                                fontWeight: FontWeight.w800,
+                                color: authBleuFonce)),
+                      ],
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 2),
+                const Padding(
+                  padding: EdgeInsets.only(left: 4),
+                  child: Text('Votre santé, notre priorité',
+                      style: TextStyle(
+                          fontStyle: FontStyle.italic,
+                          fontSize: 13,
+                          color: authBleuFonce)),
+                ),
+                const SizedBox(height: 22),
+                Text(ligne1,
+                    style: const TextStyle(
+                        fontSize: 34,
+                        height: 1.0,
+                        fontWeight: FontWeight.w800,
+                        color: authBleuFonce)),
+                const SizedBox(height: 2),
+                Text(ligne2,
+                    style: const TextStyle(
+                        fontSize: 30,
+                        height: 1.1,
+                        fontStyle: FontStyle.italic,
+                        fontWeight: FontWeight.w500,
+                        color: authBleuVif)),
+                const SizedBox(height: 8),
+                Text(description,
+                    style: const TextStyle(
+                        fontStyle: FontStyle.italic,
+                        fontSize: 14,
+                        color: authBleuFonce)),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Onglets « Connexion » / « Créer un compte ».
+class OngletsAuth extends StatelessWidget {
+  final bool connexionActif;
+  final VoidCallback onConnexion;
+  final VoidCallback onInscription;
+  const OngletsAuth(
+      {super.key,
+      required this.connexionActif,
+      required this.onConnexion,
+      required this.onInscription});
+
+  Widget _onglet(
+      {required bool actif,
+      required bool aGauche,
+      required IconData icone,
+      required String texte,
+      required VoidCallback onTap}) {
+    final contenu = Row(
+      mainAxisAlignment: MainAxisAlignment.center,
+      children: [
+        Icon(icone, color: actif ? Colors.white : authBleuFonce, size: 26),
+        const SizedBox(width: 8),
+        Flexible(
+          child: Text(texte,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                  color: actif ? Colors.white : authBleuFonce,
+                  fontSize: actif ? 18 : 16,
+                  fontWeight: actif ? FontWeight.w600 : FontWeight.w500)),
+        ),
+      ],
+    );
+    return Expanded(
+      flex: actif ? 11 : 10,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(31),
+        onTap: actif ? null : onTap,
+        child: Container(
+          decoration: actif
+              ? BoxDecoration(
+                  borderRadius: aGauche
+                      ? const BorderRadius.horizontal(
+                          left: Radius.circular(31), right: Radius.circular(40))
+                      : const BorderRadius.horizontal(
+                          left: Radius.circular(40), right: Radius.circular(31)),
+                  gradient: const LinearGradient(
+                      colors: [authBleuFonce, Color(0xFF1450B8)]),
+                )
+              : null,
+          child: contenu,
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      height: 62,
+      decoration: BoxDecoration(
+        color: const Color(0xFFEAF1FC),
+        borderRadius: BorderRadius.circular(31),
+      ),
+      child: Row(
+        children: [
+          _onglet(
+              actif: connexionActif,
+              aGauche: true,
+              icone: Icons.person,
+              texte: 'Connexion',
+              onTap: onConnexion),
+          _onglet(
+              actif: !connexionActif,
+              aGauche: false,
+              icone: Icons.person_add_alt_1,
+              texte: 'Créer un compte',
+              onTap: onInscription),
+        ],
+      ),
+    );
+  }
+}
+
+/// Gros bouton bleu avec flèche dans un cercle blanc.
+class BoutonPrincipal extends StatelessWidget {
+  final String texte;
+  final bool chargement;
+  final VoidCallback onPressed;
+  const BoutonPrincipal(
+      {super.key,
+      required this.texte,
+      required this.chargement,
+      required this.onPressed});
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      width: double.infinity,
+      height: 62,
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(31),
+          gradient:
+              const LinearGradient(colors: [authBleuFonce, Color(0xFF1450B8)]),
+          boxShadow: const [
+            BoxShadow(
+                color: Color(0x550B3A8C), blurRadius: 14, offset: Offset(0, 6))
+          ],
+        ),
+        child: ElevatedButton(
+          onPressed: chargement ? null : onPressed,
+          style: ElevatedButton.styleFrom(
+            backgroundColor: Colors.transparent,
+            disabledBackgroundColor: Colors.transparent,
+            shadowColor: Colors.transparent,
+            foregroundColor: Colors.white,
+            shape:
+                RoundedRectangleBorder(borderRadius: BorderRadius.circular(31)),
+          ),
+          child: chargement
+              ? const SizedBox(
+                  width: 26,
+                  height: 26,
+                  child: CircularProgressIndicator(
+                      strokeWidth: 3, color: Colors.white))
+              : Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Flexible(
+                      child: Text(texte,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                              fontSize: 20, fontWeight: FontWeight.w600)),
+                    ),
+                    const SizedBox(width: 14),
+                    Container(
+                      width: 40,
+                      height: 40,
+                      decoration: const BoxDecoration(
+                          color: Colors.white, shape: BoxShape.circle),
+                      child:
+                          const Icon(Icons.arrow_forward, color: authBleuFonce),
+                    ),
+                  ],
+                ),
+        ),
+      ),
+    );
+  }
+}
+
+void afficherMessage(BuildContext context, String message) {
+  ScaffoldMessenger.of(context)
+    ..hideCurrentSnackBar()
+    ..showSnackBar(SnackBar(content: Text(message)));
+}
+
+
+/// Photo des mains (assets/images/login_hero.png), fondue sur les bords.
+class PhotoMainsAuth extends StatelessWidget {
+  const PhotoMainsAuth({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return ShaderMask(
+      blendMode: BlendMode.dstIn,
+      shaderCallback: (r) => const LinearGradient(
+        colors: [Colors.transparent, Colors.black],
+        stops: [0.0, 0.45],
+      ).createShader(r),
+      child: ShaderMask(
+        blendMode: BlendMode.dstIn,
+        shaderCallback: (r) => const LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [Colors.transparent, Colors.black],
+          stops: [0.0, 0.3],
+        ).createShader(r),
+        child: Image.asset(
+          authAssetHero,
+          fit: BoxFit.cover,
+          errorBuilder: (_, __, ___) => const SizedBox.shrink(),
+        ),
+      ),
+    );
+  }
+}
+
+/// Cœur lumineux avec pouls (en haut, comme sur la maquette).
+class CoeurPulseAuth extends StatelessWidget {
+  const CoeurPulseAuth({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return const Stack(
+      alignment: Alignment.center,
+      children: [
+        Icon(Icons.favorite_border,
+            size: 78,
+            color: Colors.white,
+            shadows: [Shadow(color: Color(0xFF5AA9FF), blurRadius: 18)]),
+        Icon(Icons.show_chart,
+            size: 40,
+            color: Colors.white,
+            shadows: [Shadow(color: Color(0xFF5AA9FF), blurRadius: 12)]),
+      ],
+    );
+  }
+}
+
+/// Fond : dégradé bleu clair, halos, vague bleue avec pouls en bas, croix.
+class FondAuth extends StatelessWidget {
+  final Widget child;
+  const FondAuth({super.key, required this.child});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: double.infinity,
+      height: double.infinity,
+      decoration: const BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [Color(0xFFEAF2FF), Color(0xFFDCE9FB), Color(0xFFC9DCF6)],
+        ),
+      ),
+      child: Stack(
+        children: [
+          const Positioned.fill(child: CustomPaint(painter: _FondPainter())),
+          child,
+        ],
+      ),
+    );
+  }
+}
+
+class _FondPainter extends CustomPainter {
+  const _FondPainter();
+
+  @override
+  void paint(Canvas c, Size s) {
+    final w = s.width, h = s.height;
+
+    void halo(Offset centre, double rayon) {
+      c.drawCircle(
+        centre,
+        rayon,
+        Paint()
+          ..shader = const RadialGradient(
+            colors: [Color(0x99FFFFFF), Color(0x00FFFFFF)],
+          ).createShader(Rect.fromCircle(center: centre, radius: rayon)),
+      );
+    }
+
+    halo(Offset(w * 0.85, h * 0.10), w * 0.55);
+    halo(Offset(w * 0.05, h * 0.55), w * 0.45);
+
+    // Vague claire
+    final claire = Path()
+      ..moveTo(0, h * 0.90)
+      ..cubicTo(w * 0.25, h * 0.84, w * 0.6, h * 0.97, w, h * 0.86)
+      ..lineTo(w, h)
+      ..lineTo(0, h)
+      ..close();
+    c.drawPath(claire, Paint()..color = const Color(0x332F7BD6));
+
+    // Vague foncée
+    final fonce = Path()
+      ..moveTo(0, h * 0.955)
+      ..cubicTo(w * 0.3, h * 0.925, w * 0.6, h * 1.0, w, h * 0.915)
+      ..lineTo(w, h)
+      ..lineTo(0, h)
+      ..close();
+    c.drawPath(
+      fonce,
+      Paint()
+        ..shader = const LinearGradient(
+          colors: [Color(0xFF1450B8), Color(0xFF0A2A66)],
+        ).createShader(Rect.fromLTWH(0, h * 0.9, w, h * 0.1)),
+    );
+
+    // Pouls (ECG) en bas à droite
+    final y = h * 0.972, x0 = w * 0.66, u = w * 0.32 / 10;
+    final ecg = Path()
+      ..moveTo(x0, y)
+      ..lineTo(x0 + u * 3, y)
+      ..lineTo(x0 + u * 4, y - h * 0.012)
+      ..lineTo(x0 + u * 5, y + h * 0.014)
+      ..lineTo(x0 + u * 6, y - h * 0.030)
+      ..lineTo(x0 + u * 7, y + h * 0.010)
+      ..lineTo(x0 + u * 8, y)
+      ..lineTo(x0 + u * 10, y);
+    c.drawPath(
+      ecg,
+      Paint()
+        ..color = const Color(0x66FFFFFF)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.6
+        ..strokeJoin = StrokeJoin.round,
+    );
+
+    // Croix claire en bas à gauche
+    final croix = Paint()..color = const Color(0x552F7BD6);
+    final cx = w * 0.07, cy = h * 0.93, a = w * 0.028, b = w * 0.075;
+    c.drawRRect(
+        RRect.fromRectAndRadius(
+            Rect.fromCenter(center: Offset(cx, cy), width: b, height: a * 2),
+            const Radius.circular(6)),
+        croix);
+    c.drawRRect(
+        RRect.fromRectAndRadius(
+            Rect.fromCenter(center: Offset(cx, cy), width: a * 2, height: b),
+            const Radius.circular(6)),
+        croix);
+  }
+
+  @override
+  bool shouldRepaint(covariant CustomPainter old) => false;
+}
