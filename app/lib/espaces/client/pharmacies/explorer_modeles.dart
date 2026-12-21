@@ -2,6 +2,34 @@ import 'dart:math' as math;
 
 enum TypeEtab { pharmacie, medecin, infirmier }
 
+/// Une plage d'horaire (pharmacie : `horaire_pharmacie` ; pro : `horaire_travail`).
+class HoraireJour {
+  HoraireJour({required this.jour, this.debut, this.fin, this.ferme = false, this.mode});
+  final int jour; // 1 = lundi … 7 = dimanche
+  final String? debut, fin; // "08:00"
+  final bool ferme;
+  final String? mode; // sur_rendez_vous / sans_rendez_vous (professionnels)
+}
+
+class PeriodeGarde {
+  PeriodeGarde(this.debut, this.fin);
+  final DateTime debut, fin;
+}
+
+class SoinPropose {
+  SoinPropose(this.nom, {this.dureeMin, this.tarif});
+  final String nom;
+  final int? dureeMin;
+  final double? tarif;
+}
+
+class Qualification {
+  Qualification(this.intitule, {this.etablissement, this.annee});
+  final String intitule;
+  final String? etablissement;
+  final int? annee;
+}
+
 class Etablissement {
   Etablissement({
     required this.id,
@@ -12,6 +40,10 @@ class Etablissement {
     this.sousTitre,
     this.adresse,
     this.telephone,
+    this.whatsapp,
+    this.avatarUrl,
+    this.photoUrl,
+    this.presentation,
     this.cnam = false,
     this.tpe = false,
     this.pmr = false,
@@ -20,17 +52,33 @@ class Etablissement {
     this.ouvert = false,
     this.ouvertJusqua,
     this.dispoMaintenant = false,
+    this.zoneRayonKm,
+    this.modeDeplacement,
+    this.dureeConsultationMin,
+    this.soins = const [],
+    this.horaires = const [],
+    this.qualifications = const [],
+    this.note,
   });
 
   final String id;
   final TypeEtab type;
   final String nom;
   final String? sousTitre; // spécialité (médecin)
-  final String? adresse;
-  final String? telephone;
+  final String? adresse, telephone, whatsapp;
+  final String? avatarUrl; // profiles.avatar_url (médecin, infirmier)
+  final String? photoUrl; // pharmacie : pas de colonne photo dans la base pour l'instant
+  final String? presentation;
   final double lat, lng;
   final bool cnam, tpe, pmr, sansRdv, deGarde, ouvert, dispoMaintenant;
   final String? ouvertJusqua; // ex. « 22:00 »
+  final int? zoneRayonKm; // infirmier
+  final String? modeDeplacement; // infirmier
+  final int? dureeConsultationMin; // médecin
+  final List<SoinPropose> soins; // infirmier
+  final List<HoraireJour> horaires; // horaire_pharmacie / horaire_travail
+  final List<Qualification> qualifications; // professionnels
+  final double? note; // moyenne des avis (affichée seulement si renseignée)
   double? distanceKm;
 }
 
@@ -46,6 +94,38 @@ double distanceEntre(double lat1, double lng1, double lat2, double lng2) {
 String formatDistance(double? km) {
   if (km == null) return '';
   return km < 1 ? '${(km * 1000).round()} m' : '${km.toStringAsFixed(1)} km';
+}
+
+const joursLibelles = ['Lundi', 'Mardi', 'Mercredi', 'Jeudi', 'Vendredi', 'Samedi', 'Dimanche'];
+
+String hhmm(String? t) => t == null ? '' : (t.length >= 5 ? t.substring(0, 5) : t);
+
+/// Heure murale de Tunis (UTC+1, sans heure d'été).
+DateTime maintenantTunis() => DateTime.now().toUtc().add(const Duration(hours: 1));
+
+int _minutes(String t) {
+  final p = hhmm(t).split(':');
+  return int.parse(p[0]) * 60 + int.parse(p[1]);
+}
+
+/// Ouvert maintenant ? Garde en cours ou plage du jour (RG : Africa/Tunis).
+({bool ouvert, String? jusqua}) etatOuverture(List<HoraireJour> horaires, List<PeriodeGarde> gardes) {
+  final now = maintenantTunis();
+  for (final g in gardes) {
+    final d = g.debut.toUtc().add(const Duration(hours: 1));
+    final f = g.fin.toUtc().add(const Duration(hours: 1));
+    if (!now.isBefore(d) && now.isBefore(f)) {
+      return (ouvert: true, jusqua: '${f.hour.toString().padLeft(2, '0')}:${f.minute.toString().padLeft(2, '0')}');
+    }
+  }
+  final minutes = now.hour * 60 + now.minute;
+  for (final h in horaires) {
+    if (h.jour != now.weekday || h.ferme || h.debut == null || h.fin == null) continue;
+    if (minutes >= _minutes(h.debut!) && minutes < _minutes(h.fin!)) {
+      return (ouvert: true, jusqua: hhmm(h.fin));
+    }
+  }
+  return (ouvert: false, jusqua: null);
 }
 
 /// Filtres du cahier §4.2.
