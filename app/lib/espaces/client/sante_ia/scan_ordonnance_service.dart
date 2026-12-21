@@ -10,7 +10,6 @@ class Correspondance {
   final String nom;
   final String? dci, dosage, forme;
   final bool surOrdonnance;
-
   String get libelle => [nom, if (dosage != null && dosage!.isNotEmpty) dosage].join(' ');
 }
 
