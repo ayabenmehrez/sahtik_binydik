@@ -18,6 +18,9 @@
 //   { "type": "chercher_medecins", "specialite": <SPECIALITES> | null, "sans_rendez_vous": boolean, "disponibilite": "aujourdhui" | "demain" | null }
 //   { "type": "chercher_infirmiers", "type_soin": <TYPES_SOIN> | null }
 //   { "type": "identifier_medicaments", "medicaments": [{ "nom": "...", "dci": "..." | null }] }   // 1 à 10
+//   { "type": "chercher_pharmacies", "ouverte": boolean }             // pharmacies proches, ouvertes ou de garde
+//   { "type": "informer_medicament", "medicaments": [...] }          // fiche du catalogue, sans recherche de stock
+//   { "type": "consulter_suivi", "objet": <SUIVIS> }                 // éléments du client lui-même (RLS)
 //   { "type": "ouvrir_scanner" }                                     // le client veut analyser une ordonnance
 
 export const INTENTIONS = [
@@ -41,7 +44,13 @@ export const TYPES_SOIN = [
   'soins post-opératoires', 'autre',
 ] as const;
 
+export const SUIVIS = ['rendez_vous', 'reservations', 'soins', 'alertes'] as const;
+export type Suivi = typeof SUIVIS[number];
+
 export type Action =
+  | { type: 'chercher_pharmacies'; ouverte: boolean }
+  | { type: 'informer_medicament'; medicaments: { nom: string; dci: string | null }[] }
+  | { type: 'consulter_suivi'; objet: Suivi }
   | { type: 'chercher_medecins'; specialite: string | null; sans_rendez_vous: boolean; disponibilite: 'aujourdhui' | 'demain' | null }
   | { type: 'chercher_infirmiers'; type_soin: string | null }
   | { type: 'identifier_medicaments'; medicaments: { nom: string; dci: string | null }[] }
@@ -75,7 +84,9 @@ const CHAMPS = {
   action: {
     type: 'OBJECT', nullable: true, required: ['type'],
     properties: {
-      type: { type: 'STRING', enum: ['chercher_medecins', 'chercher_infirmiers', 'identifier_medicaments', 'ouvrir_scanner'], description: 'identifier_medicaments : seulement si le client veut trouver ou réserver le médicament.' },
+      type: { type: 'STRING', enum: ['chercher_medecins', 'chercher_infirmiers', 'chercher_pharmacies', 'identifier_medicaments', 'informer_medicament', 'consulter_suivi', 'ouvrir_scanner'], description: 'identifier_medicaments : le client veut trouver ou réserver le médicament. informer_medicament : il pose une question dessus.' },
+      ouverte: { type: 'BOOLEAN', nullable: true, description: 'chercher_pharmacies : true si le client veut une pharmacie ouverte ou de garde maintenant.' },
+      objet: { type: 'STRING', nullable: true, enum: [...SUIVIS], description: 'consulter_suivi seulement.' },
       specialite: { type: 'STRING', nullable: true, enum: [...SPECIALITES], description: 'Spécialité médicalement indiquée, même si aucun médecin n\'y est inscrit.' },
       sans_rendez_vous: { type: 'BOOLEAN', nullable: true },
       disponibilite: { type: 'STRING', nullable: true, enum: ['aujourdhui', 'demain'], description: 'Seulement si le client a demandé ce jour.' },
@@ -134,6 +145,13 @@ function validerAction(a: unknown): Action | null | undefined {
       const typeSoin = dansListe(o.type_soin, TYPES_SOIN) ?? null;
       return { type: 'chercher_infirmiers', type_soin: typeSoin };
     }
+    case 'chercher_pharmacies':
+      return { type: 'chercher_pharmacies', ouverte: o.ouverte === true };
+    case 'consulter_suivi': {
+      const objet = dansListe(o.objet, SUIVIS) as Suivi | undefined;
+      return objet ? { type: 'consulter_suivi', objet } : null;
+    }
+    case 'informer_medicament':
     case 'identifier_medicaments': {
       // « medicaments » [{nom, dci}] ; une simple liste « noms » reste acceptée
       const liste = Array.isArray(o.medicaments) ? o.medicaments : o.noms;
@@ -148,7 +166,7 @@ function validerAction(a: unknown): Action | null | undefined {
         medicaments.push({ nom: t, dci: typeof dci === 'string' && dci.trim().length >= 3 ? dci.trim().slice(0, 80) : null });
       }
       if (medicaments.length === 0) return undefined;
-      return { type: 'identifier_medicaments', medicaments };
+      return { type: o.type, medicaments };
     }
     case 'ouvrir_scanner':
       return { type: 'ouvrir_scanner' };

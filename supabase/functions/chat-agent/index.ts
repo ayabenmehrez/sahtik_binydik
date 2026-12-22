@@ -3,7 +3,10 @@
 //
 // Deux modes, même authentification (JWT client + consentement santé) :
 //
-// 1. mode "discussion" (par défaut) : { messages: [{role:"user"|"model", text}], position?: {latitude, longitude} }
+// 1. mode "discussion" (par défaut) : { messages: [{role:"user"|"model", text}], position?: {latitude, longitude}, flux?: true }
+//    flux: true → réponse en direct (text/event-stream), événements :
+//      { type:"texte", texte } phrases déjà contrôlées, cumulées ("" = effacer) ; { type:"recherche" } ;
+//      { type:"fin", reponse } même objet que sans flux. Urgence par règles, quota et refus : JSON immédiat.
 //    a. détection d'urgence PAR RÈGLES sur le dernier message, avant tout appel au modèle
 //       (réponse immédiate avec le 190, sans consommer de quota) ;
 //    b. quota de 30 requêtes par jour (usage_ia) ;
@@ -18,7 +21,7 @@
 //    alternatives génériques de même DCI sans substance allergène.
 //
 // Aucun identifiant du compte n'est envoyé au fournisseur d'IA ; aucun message n'est conservé.
-import { corsHeaders, json, lireCorps, proteger } from '../_shared/http.ts';
+import { corsHeaders, enFlux, json, lireCorps, proteger } from '../_shared/http.ts';
 import { authentifierClient, consommerQuota, rendreQuota } from '../_shared/ia.ts';
 import type { Tour } from '../_shared/fournisseurs_ia.ts';
 import {
@@ -87,16 +90,30 @@ async function discussion(ctx: any, corps: any): Promise<Response> {
   const [quota, annuaire] = await Promise.all([consommerQuota(ctx.userId), resumeAnnuaireEnCache(ctx.sb)]);
   if (quota instanceof Response) return quota;
 
+  if (corps.flux === true) {
+    return enFlux(async (envoyer) => {
+      const r = await comprendre(ctx, messages, parler, position, allergies, annuaire, quota.restant,
+        (texte) => envoyer({ type: 'texte', texte }), () => envoyer({ type: 'recherche' }));
+      envoyer({ type: 'fin', reponse: await r.json() });
+    });
+  }
+  return await comprendre(ctx, messages, parler, position, allergies, annuaire, quota.restant);
+}
+
+async function comprendre(
+  ctx: any, messages: any[], parler: Parler, position: Position, allergies: string[], annuaire: string, restant: number,
+  surTexte?: (t: string) => void, surRecherche?: () => void,
+): Promise<Response> {
   // c. Compréhension, puis réponse validée (pipeline.ts). Le modèle connaît l'état réel de l'annuaire.
   const r = await repondre(messages as Tour[], parler,
-    `${annuaire}\nLocalisation du client : ${position ? 'connue' : 'non partagée'}.`);
-  if (r.type === 'urgence') return reponseUrgence(r.categorie, parler, quota.restant);
+    `${annuaire}\nLocalisation du client : ${position ? 'connue' : 'non partagée'}.`, surTexte);
+  if (r.type === 'urgence') return reponseUrgence(r.categorie, parler, restant);
   if (r.type === 'echec') {
     // Diagnostic sans secret : indique seulement si les fournisseurs sont configurés
     const diagnostic = !Deno.env.get('GEMINI_API_KEY') && !Deno.env.get('IA_SECOURS_CLE')
       ? 'aucune_cle_ia_configuree' : 'fournisseurs_ia_en_echec';
     console.error('mode dégradé', diagnostic);
-    return json(200, { code: 'mode_degrade', diagnostic, message: MSG_DEGRADE[parler], parler, restant: await rendreQuota(ctx.userId, quota.restant) });
+    return json(200, { code: 'mode_degrade', diagnostic, message: MSG_DEGRADE[parler], parler, restant: await rendreQuota(ctx.userId, restant) });
   }
   const { sortie, retire } = r;
   if (retire) console.warn('garde : phrase retirée');     // jamais le contenu
@@ -104,10 +121,11 @@ async function discussion(ctx: any, corps: any): Promise<Response> {
   // Le modèle peut ÉLEVER le niveau d'alerte, jamais l'abaisser
   if (sortie.intention === 'urgence') {
     // Texte fixe et relu, jamais celui du modèle : le 190 y figure toujours
-    return reponseUrgence('modele', parler, quota.restant);
+    return reponseUrgence('modele', parler, restant);
   }
 
   // d. Action en lecture seule
+  if (sortie.action && sortie.action.type !== 'ouvrir_scanner') surRecherche?.();
   const resultats = await executerAction(ctx.sb, sortie.action, position, allergies);
   const constat = constater(resultats, parler);
   if (resultats) console.log('recherche', resultats.type, resultats.total ?? resultats.lignes?.length ?? '');
@@ -117,7 +135,7 @@ async function discussion(ctx: any, corps: any): Promise<Response> {
     message: constat ? `${sortie.message}\n\n${constat}` : sortie.message,
     reformulation: sortie.reformulation, question: sortie.question,
     points: sortie.points, signes_alerte: sortie.signes_alerte, reponses_rapides: sortie.reponses_rapides,
-    resultats, mots_cles: sortie.mots_cles, restant: quota.restant,
+    resultats, mots_cles: sortie.mots_cles, restant,
   });
 }
 

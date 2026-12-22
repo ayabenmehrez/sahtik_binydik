@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -16,13 +17,18 @@ class _Faux extends AgentService {
   final envois = <List<String>>[];
   final reponses = <Completer<ReponseAgent>>[];
   List<MedicamentChoisi>? cherches;
+  late void Function(String) ecrire;
+  late void Function() chercher;
 
   @override
   Future<void> preparer() async {}
   @override
   Future<bool> consentementDonne() async => true;
   @override
-  Future<ReponseAgent> envoyer(List<MessageChat> historique) {
+  Future<ReponseAgent> envoyer(List<MessageChat> historique,
+      {void Function(String)? surTexte, void Function()? surRecherche}) {
+    ecrire = surTexte!;
+    chercher = surRecherche!;
     envois.add([for (final m in historique) m.texte]);
     reponses.add(Completer());
     return reponses.last.future;
@@ -73,6 +79,71 @@ void main() {
     await t.pump(const Duration(milliseconds: 400));
     expect(find.text('REPONSE TARDIVE'), findsNothing);
     expect(f.envois.length, 1);
+  });
+
+  testWidgets('réponse en direct : texte, effacement, recherche, puis réponse finale et fiches', (t) async {
+    final f = await ouvrir(t);
+    await ecrire(t, 'Une pharmacie ouverte ?');
+    expect(find.byType(IndicateurEcriture), findsOneWidget);
+    f.ecrire('Première phrase.');
+    await t.pump();
+    await t.pump(const Duration(milliseconds: 700));
+    expect(find.text('Première phrase.'), findsOneWidget);
+    f.ecrire('');
+    await t.pump();
+    expect(find.byType(IndicateurEcriture), findsOneWidget);
+    f.ecrire('Je cherche une pharmacie.');
+    f.chercher();
+    await t.pump();
+    expect(find.text('Je cherche dans l\'application…'), findsOneWidget);
+    f.reponses.last.complete(ReponseAgent(code: 'ok', message: 'Je cherche une pharmacie.\n\n1 pharmacie inscrite.', resultats: {
+      'type': 'pharmacies_proches',
+      'pharmacies': [
+        {'id': 'a', 'nom': 'Pharmacie au nom vraiment très long pour un petit écran', 'adresse': 'Rue X', 'distance_km': 1.2, 'ouverte': true, 'telephone': '71000000', 'latitude': 36.8, 'longitude': 10.1},
+      ],
+    }));
+    await t.pump(const Duration(milliseconds: 50));
+    await t.pump(const Duration(milliseconds: 400));
+    expect(find.byType(BulleEnDirect), findsNothing);
+    expect(find.text('Ouverte'), findsOneWidget);          // fiches montrées tout de suite, sans seconde animation
+    // Une urgence pendant l'écriture efface le texte en cours
+    await ecrire(t, 'Autre question');
+    f.ecrire('Texte en cours.');
+    await t.pump(const Duration(milliseconds: 700));
+    await ecrire(t, 'ma 3adech najem nechhe9');
+    expect(find.byType(CarteUrgence), findsOneWidget);
+    f.ecrire('Texte en cours. Suite.');
+    await t.pump(const Duration(milliseconds: 700));
+    expect(find.textContaining('Texte en cours'), findsNothing);
+  });
+
+  testWidgets('suivi : rendez-vous du client à l\'heure de Tunis', (t) async {
+    final f = await ouvrir(t);
+    await ecrire(t, 'Mon rendez-vous ?');
+    f.reponses.last.complete(ReponseAgent(code: 'mode_degrade', message: 'x', resultats: {
+      'type': 'suivi', 'objet': 'rendez_vous',
+      'elements': [{'id': '1', 'statut': 'confirme', 'date': '2026-12-23T08:30:00Z', 'titre': 'Dr A', 'detail': 'Cardiologie'}],
+    }));
+    await t.pump(const Duration(milliseconds: 400));
+    expect(find.text('Le 23/12 à 09:30'), findsOneWidget);
+    expect(find.text('Confirmé'), findsOneWidget);
+  });
+
+  test('lecture du flux : morceaux coupés, erreur et connexion interrompue', () async {
+    Stream<List<int>> flux(String s) async* {
+      final o = utf8.encode(s);
+      for (var i = 0; i < o.length; i += 7) {
+        yield o.sublist(i, i + 7 > o.length ? o.length : i + 7);
+      }
+    }
+
+    final vus = <String>[];
+    const debut = ': debut\n\ndata: {"type":"texte","texte":"وجيعة é"}\n\n';
+    final r = await lireFluxAgent(flux('${debut}data: {"type":"fin","reponse":{"code":"ok","message":"m"}}\n\n'), surTexte: vus.add);
+    expect(vus, ['وجيعة é']);
+    expect(r['message'], 'm');
+    await expectLater(lireFluxAgent(flux(debut)), throwsA(isA<AgentException>()));
+    await expectLater(lireFluxAgent(flux('data: {"type":"fin","reponse":{"code":"erreur_serveur"}}\n\n')), throwsA(isA<AgentException>()));
   });
 
   testWidgets('échec : Réessayer renvoie la question une seule fois', (t) async {

@@ -1,44 +1,126 @@
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:pointer_interceptor/pointer_interceptor.dart';
 
-import 'authentification/composants_auth.dart';
+import 'accueil/barre_navigation.dart';
+import 'accueil/cartes_infos.dart';
+import 'accueil/donnees_accueil.dart';
+import 'accueil/etat_accueil.dart';
+import 'accueil/feuille_notifications.dart';
+import 'accueil/passeport_sante.dart';
+import 'accueil/poignee.dart';
+import 'accueil/style_accueil.dart';
 import 'compte/page_profil.dart';
+import 'compte/pages_profil.dart';
+import 'pharmacies/medicaments/depot_medicaments.dart';
+import 'pharmacies/medicaments/page_medicaments.dart';
+import 'pharmacies/medicaments/page_reservation.dart';
 import 'pharmacies/page_explorer.dart';
-import 'sante_ia/page_scanner.dart';
+import 'sante_ia/agent_service.dart' show MedicamentChoisi;
 import 'sante_ia/page_sante_ia.dart';
+import 'sante_ia/page_scanner.dart';
+import 'sante_rendez_vous/page_demande_soin.dart';
+import 'sante_rendez_vous/page_prise_rdv.dart';
 import 'sante_rendez_vous/page_rendez_vous.dart';
 
-/// Espace client : 4 onglets + bouton central « Scanner ».
-/// 0 Explorer · 1 IA Santé · 2 RDV · 3 Profil
+/// Espace client : accueil en 3 zones (passeport santé, carte, IA Santé) et menu.
+///
+/// La carte et le chat n'existent qu'une fois : le plein écran change leur position, pas leur widget.
+/// La conversation, la caméra de la carte, la sélection et l'itinéraire sont donc toujours conservés.
 class ClientAccueil extends StatefulWidget {
-  const ClientAccueil({super.key});
+  const ClientAccueil({super.key, this.service = const ServiceAccueil(), this.carte, this.assistant});
+
+  /// Remplacés dans les tests.
+  final ServiceAccueil service;
+  final Widget? carte, assistant;
 
   @override
   State<ClientAccueil> createState() => _ClientAccueilState();
 }
 
 class _ClientAccueilState extends State<ClientAccueil> {
-  int _index = 0;
+  final _etat = EtatAccueil();
   final _santeIa = GlobalKey<PageSanteIaState>();
+  DonneesAccueil _donnees = const DonneesAccueil();
+  bool _chargement = true;
+  int _lecture = 0;
 
-  List<Widget> get _pages => [
-        PageExplorer(
-          onProfil: () => setState(() => _index = 3),
-          onNotifications: () {
-            // page notifications : à créer plus tard
-          },
-        ),
-        PageSanteIa(key: _santeIa, onRechercheDirecte: () => setState(() => _index = 0)),
-        const PageRendezVous(),
-        // La barre du bas est déjà fournie par cet écran.
-        const PageProfil(afficherBarre: false),
-      ];
+  /// Rendez-vous et Profil ne sont construits qu'à leur première ouverture.
+  final _ouvertes = <VueClient>{};
+  VueClient _vuePrecedente = VueClient.accueil;
 
-  void _ouvrirScanner() {
+  @override
+  void initState() {
+    super.initState();
+    _etat.addListener(_surChangement);
+    _etat.restaurer();
+    _charger();
+  }
+
+  @override
+  void dispose() {
+    _etat
+      ..removeListener(_surChangement)
+      ..dispose();
+    super.dispose();
+  }
+
+  void _surChangement() {
+    if (!mounted) return;
+    final v = _etat.vue;
+    if (v != _vuePrecedente) {
+      _vuePrecedente = v;
+      _ouvertes.add(v);
+      Tooltip.dismissAllToolTips(); // sinon la bulle du bouton quitté reste affichée et retient la touche Échap
+      final focus = FocusManager.instance.primaryFocus;
+      if (focus is! FocusScopeNode) focus?.unfocus();
+      if (v == VueClient.accueil) _charger();
+    }
+    setState(() {});
+  }
+
+  Future<void> _charger() async {
+    final n = ++_lecture;
+    final d = await widget.service.charger();
+    if (!mounted || n != _lecture) return;
+    setState(() {
+      _donnees = d;
+      _chargement = false;
+    });
+  }
+
+  Future<void> _ouvrir(Widget page) async {
+    await Navigator.of(context).push(MaterialPageRoute(builder: (_) => page));
+    if (mounted) _charger();
+  }
+
+  Future<void> _notifications() async {
+    await ouvrirNotifications(context);
+    if (mounted) _charger();
+  }
+
+  /// Réservation proposée par l'assistant : la pharmacie est déjà choisie.
+  void _reserver(Map<String, dynamic> p, List<MedicamentChoisi> medicaments) {
+    final lat = p['latitude'], lng = p['longitude'];
+    _ouvrir(p['id'] == null || lat is! num || lng is! num
+        ? PageMedicaments(medicaments: medicaments)
+        : PageReservation(
+            pharmacieId: '${p['id']}',
+            nom: '${p['nom'] ?? 'Pharmacie'}',
+            lat: lat.toDouble(),
+            lng: lng.toDouble(),
+            medicaments: [for (final m in medicaments) Medicament.choisi(m)],
+          ));
+  }
+
+  void _scanner() {
     // L'ordonnance vérifiée est transmise à l'assistant, qui cherche dans les pharmacies
     Navigator.of(context).push(MaterialPageRoute(
       builder: (ctx) => PageScanner(onConfirmer: (lignes) {
         Navigator.of(ctx).pop();
-        setState(() => _index = 1);
+        // Sur grand écran, l'assistant est déjà visible dans l'accueil
+        final visible = _etat.vue == VueClient.accueil && Zones.formatPour(MediaQuery.sizeOf(context).width) != Format.etroit;
+        if (!visible) _etat.aller(VueClient.ia);
         _santeIa.currentState?.traiterOrdonnance(lignes);
       }),
     ));
@@ -46,106 +128,278 @@ class _ClientAccueilState extends State<ClientAccueil> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      body: IndexedStack(index: _index, children: _pages),
-      bottomNavigationBar: Center(heightFactor: 1, child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 620), child: _barre())),
-    );
-  }
-
-  Widget _barre() {
-    Widget onglet(int i, IconData icone, String texte) {
-      final actif = _index == i;
-      final couleur = actif ? authBleu : const Color(0xFF8FA3C4);
-      return Expanded(
-        child: InkWell(
-          onTap: () => setState(() => _index = i),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(vertical: 8),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Icon(icone, color: couleur),
-                const SizedBox(height: 2),
-                Text(texte,
-                    style: TextStyle(
-                        fontSize: 11,
-                        fontWeight: actif ? FontWeight.w700 : FontWeight.w500,
-                        color: couleur)),
-              ],
-            ),
-          ),
-        ),
-      );
-    }
-
-    return SafeArea(
-      top: false,
-      child: SizedBox(
-        height: 84,
-        child: Stack(
-          clipBehavior: Clip.none,
-          alignment: Alignment.bottomCenter,
-          children: [
-            Container(
-              height: 68,
-              margin: const EdgeInsets.fromLTRB(12, 0, 12, 8),
-              decoration: BoxDecoration(
-                color: Colors.white,
-                borderRadius: BorderRadius.circular(28),
-                boxShadow: const [
-                  BoxShadow(
-                      color: Color(0x260B3A8C),
-                      blurRadius: 18,
-                      offset: Offset(0, 6))
-                ],
-              ),
-              child: Row(
-                children: [
-                  onglet(0, Icons.location_on, 'Explorer'),
-                  onglet(1, Icons.psychology_alt_outlined, 'IA Santé'),
-                  const Expanded(child: SizedBox()), // place du bouton central
-                  onglet(2, Icons.calendar_month_outlined, 'RDV'),
-                  onglet(3, Icons.person, 'Profil'),
-                ],
-              ),
-            ),
-            Positioned(
-              top: 0,
-              child: GestureDetector(
-                onTap: _ouvrirScanner,
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Container(
-                      width: 62,
-                      height: 62,
-                      decoration: BoxDecoration(
-                        shape: BoxShape.circle,
-                        color: authBleu,
-                        border: Border.all(color: Colors.white, width: 4),
-                        boxShadow: const [
-                          BoxShadow(
-                              color: Color(0x660B3A8C),
-                              blurRadius: 14,
-                              offset: Offset(0, 4))
-                        ],
-                      ),
-                      child: const Icon(Icons.qr_code_scanner,
-                          color: Colors.white, size: 30),
-                    ),
-                    const SizedBox(height: 2),
-                    const Text('Scanner',
-                        style: TextStyle(
-                            fontSize: 11,
-                            fontWeight: FontWeight.w600,
-                            color: authBleu)),
-                  ],
+    final vue = _etat.vue;
+    final theme = Theme.of(context);
+    final format = Zones.formatPour(MediaQuery.sizeOf(context).width);
+    final etroit = format == Format.etroit;
+    final clavier = MediaQuery.viewInsetsOf(context).bottom > 0;
+    return Theme(
+      data: themeClient(theme, largeur: MediaQuery.sizeOf(context).width),
+      child: PopScope(
+        canPop: vue == VueClient.accueil,
+        onPopInvokedWithResult: (parti, _) {
+          if (!parti) _etat.aller(VueClient.accueil);
+        },
+        child: CallbackShortcuts(
+          bindings: {
+            const SingleActivator(LogicalKeyboardKey.escape): () {
+              if (vue == VueClient.carte || vue == VueClient.ia) _etat.aller(VueClient.accueil);
+            },
+          },
+          // Une portée de focus : la touche Échap marche encore après un clic hors d'un champ
+          child: FocusScope(
+            autofocus: true,
+            child: Scaffold(
+              backgroundColor: Teintes.fond,
+              body: FondClient(
+                child: Material(
+                  type: MaterialType.transparency,
+                  child: SafeArea(
+                    bottom: false,
+                    child: Column(children: [
+                      if (!etroit || vue == VueClient.accueil)
+                        Padding(
+                          padding: EdgeInsets.fromLTRB(etroit ? 14 : 24, etroit ? 8 : 14, etroit ? 8 : 24, etroit ? 8 : 14),
+                          child: SizedBox(
+                            height: etroit ? 44 : 54,
+                            child: BarreHaute(
+                              vue: vue,
+                              donnees: _donnees,
+                              avecMenu: !etroit,
+                              onVue: _etat.aller,
+                              onScanner: _scanner,
+                              onNotifications: _notifications,
+                            ),
+                          ),
+                        ),
+                      Expanded(child: _pages(format)),
+                    ]),
+                  ),
                 ),
               ),
+              bottomNavigationBar: etroit && !clavier ? BarreBasse(vue: vue, onVue: _etat.aller, onScanner: _scanner) : null,
             ),
-          ],
+          ),
         ),
       ),
     );
   }
+
+  Widget _pages(Format format) {
+    final vue = _etat.vue;
+    final etroit = format == Format.etroit;
+    Widget page(VueClient v, Widget Function() creer) => Positioned.fill(
+          child: _ouvertes.contains(v) || vue == v ? _Cachee(cachee: vue != v, child: creer()) : const SizedBox.shrink(),
+        );
+    final modules = vue == VueClient.accueil || vue == VueClient.carte || vue == VueClient.ia;
+    // Sur téléphone, un module en plein écran occupe tout, sans marge
+    final marge = etroit && vue != VueClient.accueil ? EdgeInsets.zero : EdgeInsets.fromLTRB(etroit ? 12 : 24, 0, etroit ? 12 : 24, etroit ? 2 : 20);
+    return Stack(children: [
+      Positioned.fill(
+        child: _Cachee(
+          cachee: !modules,
+          child: Padding(padding: marge, child: LayoutBuilder(builder: (_, c) => _modules(c.biggest, format))),
+        ),
+      ),
+      page(VueClient.rendezVous, () => const PageRendezVous()),
+      page(VueClient.profil, () => PageProfil(onModifie: _charger)),
+    ]);
+  }
+
+  Widget _modules(Size taille, Format format) {
+    final vue = _etat.vue;
+    final z = Zones.calculer(taille, format, passeport: _etat.largeur(Colonne.passeport), ia: _etat.largeur(Colonne.ia));
+    final accueil = vue != VueClient.carte && vue != VueClient.ia;
+    final etroit = format == Format.etroit;
+    final plein = Offset.zero & taille;
+    final duree = _etat.enGlissement || MediaQuery.disableAnimationsOf(context) ? Duration.zero : const Duration(milliseconds: 280);
+
+    Widget zone(Rect r, Widget child, {required bool visible, Key? key}) => AnimatedPositioned.fromRect(
+          key: key,
+          rect: r,
+          duration: duree,
+          curve: Curves.easeInOutCubic,
+          child: _Cachee(cachee: !visible, child: child),
+        );
+
+    final rayon = etroit && !accueil ? 0.0 : 24.0;
+    return Stack(clipBehavior: Clip.none, children: [
+      zone(
+        key: const ValueKey('passeport'),
+        z.passeport,
+        visible: accueil,
+        PasseportSante(
+          donnees: _donnees,
+          chargement: _chargement,
+          compact: format != Format.large,
+          onDossier: () => _etat.aller(VueClient.profil),
+          acces: [
+            (icone: Icons.folder_shared_outlined, titre: 'Mon dossier médical', onTap: () => _etat.aller(VueClient.profil)),
+            (icone: Icons.event_note_outlined, titre: 'Rendez-vous et réservations', onTap: () => _ouvrir(const PageActivites())),
+            (icone: Icons.notifications_active_outlined, titre: 'Alertes de stock', onTap: () => _ouvrir(const PageAlertes())),
+            (icone: Icons.history, titre: 'Historique des visites', onTap: () => _ouvrir(const PageHistorique())),
+            (icone: Icons.settings_outlined, titre: 'Paramètres du compte', onTap: () => _ouvrir(const PageParametres())),
+          ],
+        ),
+      ),
+      zone(
+        key: const ValueKey('infos'),
+        z.infos,
+        visible: accueil,
+        MediaQuery.withClampedTextScaling(
+          maxScaleFactor: 1.2,
+          child: CartesInfos(
+            donnees: _donnees,
+            chargement: _chargement,
+            onRendezVous: () => _ouvrir(const PageActivites()),
+            onAlertes: () => _ouvrir(const PageAlertes()),
+            onVisites: () => _ouvrir(const PageHistorique()),
+          ),
+        ),
+      ),
+      zone(
+        key: const ValueKey('carte'),
+        vue == VueClient.carte ? plein : z.carte,
+        visible: accueil || vue == VueClient.carte,
+        Verre(
+          rayon: rayon,
+          child: Column(children: [
+            _EnteteCarte(pleinEcran: vue == VueClient.carte, onPleinEcran: () => _etat.basculerPleinEcran(VueClient.carte), onMedicaments: () => _ouvrir(const PageMedicaments())),
+            Expanded(
+              child: Stack(children: [
+                Positioned.fill(child: widget.carte ?? const PageExplorer()),
+                // Pendant un glissement ou sous une fenêtre, la carte ne doit pas capter le pointeur
+                if (_etat.enGlissement || !(ModalRoute.isCurrentOf(context) ?? true)) Positioned.fill(child: PointerInterceptor(child: const SizedBox.expand())),
+              ]),
+            ),
+          ]),
+        ),
+      ),
+      // Sur téléphone le chat garde sa taille plein écran, caché derrière la barre « Demander »
+      zone(
+        key: const ValueKey('ia'),
+        vue == VueClient.ia || etroit ? plein : z.ia,
+        visible: vue == VueClient.ia || (accueil && !etroit),
+        Verre(
+          rayon: rayon,
+          child: widget.assistant ??
+              PageSanteIa(
+                key: _santeIa,
+                prenom: _donnees.prenom,
+                onRechercheDirecte: () => _etat.aller(VueClient.carte),
+                onPrendreRendezVous: (medecin) => _ouvrir(PagePriseRdv(medecinId: '${medecin['id']}')),
+                onDemanderSoin: ({typeSoin, infirmier}) => _ouvrir(PageDemandeSoin(typeSoin: typeSoin, infirmierId: infirmier == null ? null : '${infirmier['id']}')),
+                onReserver: _reserver,
+                actionEntete: (largeur) => BoutonPleinEcran(actif: vue == VueClient.ia, court: vue != VueClient.ia || largeur < 620, onTap: () => _etat.basculerPleinEcran(VueClient.ia)),
+              ),
+        ),
+      ),
+      if (accueil && etroit)
+        Positioned.fromRect(
+          rect: z.ia,
+          child: _BarreDemander(onTap: () {
+            _etat.aller(VueClient.ia);
+            _santeIa.currentState?.focaliser();
+          }),
+        ),
+      if (accueil && z.poigneePasseport != null)
+        AnimatedPositioned.fromRect(
+          key: const ValueKey('poigneePasseport'),
+          duration: duree,
+          curve: Curves.easeInOutCubic,
+          rect: z.poigneePasseport!,
+          child: _poignee(Colonne.passeport, 'Étirer le passeport ou la carte', z.passeport.width, 1, taille, format),
+        ),
+      if (accueil && z.poigneeIa != null)
+        AnimatedPositioned.fromRect(
+          key: const ValueKey('poigneeIa'),
+          duration: duree,
+          curve: Curves.easeInOutCubic,
+          rect: z.poigneeIa!,
+          child: _poignee(Colonne.ia, 'Étirer la carte ou l’IA Santé', z.ia.width, -1, taille, format),
+        ),
+    ]);
+  }
+
+  Widget _poignee(Colonne c, String libelle, double largeur, int sens, Size taille, Format format) => Poignee(
+        key: ValueKey(c),
+        libelle: libelle,
+        largeur: largeur,
+        sens: sens,
+        onDebut: () => _etat.commencerGlissement(c),
+        // On garde la largeur réellement affichée, jamais une valeur hors limites
+        onLargeur: (l) {
+          final passeport = c == Colonne.passeport;
+          final z = Zones.calculer(taille, format, passeport: passeport ? l : _etat.largeur(Colonne.passeport), ia: passeport ? _etat.largeur(Colonne.ia) : l);
+          _etat.redimensionner(c, passeport ? z.passeport.width : z.ia.width);
+        },
+        onFin: _etat.terminerGlissement,
+        onReinitialiser: () => _etat.reinitialiser(c),
+      );
+}
+
+/// Garde l'état d'une zone cachée, sans la peindre, l'animer ni la laisser prendre le focus.
+class _Cachee extends StatelessWidget {
+  const _Cachee({required this.cachee, required this.child});
+  final bool cachee;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => Offstage(
+        offstage: cachee,
+        child: TickerMode(enabled: !cachee, child: ExcludeFocus(excluding: cachee, child: child)),
+      );
+}
+
+class _EnteteCarte extends StatelessWidget {
+  const _EnteteCarte({required this.pleinEcran, required this.onPleinEcran, required this.onMedicaments});
+  final bool pleinEcran;
+  final VoidCallback onPleinEcran, onMedicaments;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+        builder: (_, c) => Padding(
+          padding: const EdgeInsets.fromLTRB(16, 8, 8, 8),
+          child: Row(children: [
+            const Icon(Icons.place_outlined, color: Teintes.cobalt, size: 21),
+            const SizedBox(width: 9),
+            Expanded(
+              child: Text(
+                c.maxWidth < 460 ? 'Autour de moi' : 'Établissements de santé',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: Teintes.encre, letterSpacing: -.2),
+              ),
+            ),
+            if (c.maxWidth < 660)
+              IconButton(tooltip: 'Trouver un médicament', onPressed: onMedicaments, icon: const Icon(Icons.medication_outlined, color: Teintes.cobalt))
+            else
+              TextButton.icon(onPressed: onMedicaments, icon: const Icon(Icons.medication_outlined, size: 19), label: const Text('Trouver un médicament')),
+            const SizedBox(width: 4),
+            BoutonPleinEcran(actif: pleinEcran, onTap: onPleinEcran, court: c.maxWidth < 560),
+          ]),
+        ),
+      );
+}
+
+class _BarreDemander extends StatelessWidget {
+  const _BarreDemander({required this.onTap});
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => Verre(
+        rayon: 20,
+        child: InkWell(
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12),
+            child: Row(children: [
+              Image.asset('assets/images/robot_ia.png', height: 38, errorBuilder: (_, _, _) => const Icon(Icons.auto_awesome, color: Teintes.cobalt)),
+              const SizedBox(width: 12),
+              const Expanded(child: Text('Demander à Sa7tik…', maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 15, color: Teintes.encreDouce))),
+              const Icon(Icons.arrow_upward_rounded, color: Teintes.cobalt),
+            ]),
+          ),
+        ),
+      );
 }

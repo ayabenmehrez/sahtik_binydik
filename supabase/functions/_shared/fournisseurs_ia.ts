@@ -103,7 +103,8 @@ const FILE_PRECISE = [...new Set(['gemini-4-hydrogen', 'gemini-helium', 'gemini-
   'gemini-3.6-flash', PRINCIPAL, 'gemini-3.5-flash-lite', 'gemini-3.1-flash-lite'])];
 let schemaRefuse = false;                                 // un modèle a refusé le schéma : on ne l'envoie plus
 
-async function appelerModele(modele: string, systeme: string, tours: Tour[], arret: AbortSignal, maxJetons: number, precis: boolean, schemaVoulu?: unknown, consigneLite = ''): Promise<string | null> {
+async function appelerModele(modele: string, systeme: string, tours: Tour[], arret: AbortSignal, maxJetons: number, precis: boolean, schemaVoulu?: unknown, consigneLite = '',
+  surTexte?: (cumul: string) => void): Promise<string | null> {
   if (modele === 'secours') return await appelerSecours(systeme, tours, arret, maxJetons);
   // Réflexion réduite : par défaut les modèles 3.x « réfléchissent » longtemps (20 s et plus).
   let reflexion: Record<string, unknown> | null = /^gemini-2\./.test(modele)
@@ -118,7 +119,7 @@ async function appelerModele(modele: string, systeme: string, tours: Tour[], arr
         ...(schema ? { responseSchema: schema } : {}),
         ...(reflexion ? { thinkingConfig: reflexion } : {}),
       },
-    }, modele, 20_000, arret);
+    }, modele, 20_000, arret, surTexte);
     if (g.ok) {
       if (schemaVoulu && !schema && !schemaRefuse) schemaRefuse = true;
       return texteGemini(g.data);
@@ -147,6 +148,11 @@ export type OptionsGeneration<T> = {
   consigneLite?: string;
   /** Schéma de sortie imposé à Gemini. */
   schema?: unknown;
+  /** Affichage en direct. Le premier modèle dont un texte est montré est gardé ; s'il échoue ensuite, emettre('') l'efface. */
+  flux?: {
+    suivre: (partiel: string) => { texte?: string; conclure?: T };
+    emettre: (texte: string) => void;
+  };
   maxJetonsSecours?: number;                              // le plan gratuit limite les jetons par minute
   limiteMs?: number;                                      // l'application attend 70 s au plus
 };
@@ -155,7 +161,7 @@ export async function genererJsonValide<T>(
   systeme: string, tours: Tour[], valider: (texte: string) => T | null, options: OptionsGeneration<T> = {},
 ): Promise<ResultatModele<T>> {
   const { prefere = () => true, decalageMs = 5_000, secoursApresMs = 7_000, attenteSecoursMs = 9_000, limiteMs = 35_000, maxJetonsSecours = 2_500,
-    secours: avecSecours = true, pausesMs = [1_500], precis = false, schema, consigneLite } = options;
+    secours: avecSecours = true, pausesMs = [1_500], precis = false, schema, consigneLite, flux } = options;
   const debut = Date.now();
   const FILE = precis ? FILE_PRECISE : FILE_RAPIDE;
   const file = Deno.env.get('GEMINI_API_KEY') ? [...FILE, ...pausesMs.map(() => PRINCIPAL)] : [];
@@ -171,6 +177,9 @@ export async function genererJsonValide<T>(
     let reserve: ResultatModele<T> | null = null;
     let reserveConforme = false;
     let relais: ReturnType<typeof setTimeout> | undefined;
+    let montre: string | null = null;                         // modèle dont le texte est déjà à l'écran
+    let dernierTexte = '', dernierSigne = 0;
+    const ecrit = () => montre !== null || Date.now() - dernierSigne < 3_000;   // un modèle est en train d'écrire
 
     const terminer = (r: ResultatModele<T>) => {
       if (fini) return;
@@ -186,15 +195,35 @@ export async function genererJsonValide<T>(
       if (!fini && !attend && enCours === 0 && prochain >= file.length && secoursLance) terminer(reserve ?? { ok: false, appels });
     };
 
+    const rendreReserve = () => { if (montre) plusTard(rendreReserve, 1_000); else terminer(reserve!); };
+    const recevoir = (modele: string, partiel: string) => {
+      if (fini) return;
+      dernierSigne = Date.now();
+      if (montre && montre !== modele) return;
+      const { texte, conclure } = flux!.suivre(partiel);
+      if (conclure) return terminer({ ok: true, valeur: conclure, modele, appels });
+      if (!texte || texte === dernierTexte) return;
+      montre = modele;
+      dernierTexte = texte;
+      flux!.emettre(texte);
+    };
+
     const essayer = (modele: string, suite: () => void) => {
       const t0 = Date.now();
       enCours++;
       appels++;
-      appelerModele(modele, systeme, tours, arret.signal, maxJetonsSecours, precis, schema, consigneLite).catch(() => null).then((texte) => {
+      appelerModele(modele, systeme, tours, arret.signal, maxJetonsSecours, precis, schema, consigneLite,
+        flux && modele !== 'secours' ? (t) => recevoir(modele, t) : undefined).catch(() => null).then((texte) => {
         enCours--;
         if (fini) return;
         const v = texte === null ? null : valider(texte);
         if (v === null) {
+          if (montre === modele) {                            // réponse coupée après un début affiché : on l'efface
+            montre = null;
+            dernierTexte = '';
+            flux!.emettre('');
+            if (reserve && reserveConforme) return terminer(reserve);
+          }
           if (texte !== null) console.error('ia sortie hors schéma', modele);
           suite();
           return verifierFin();
@@ -204,11 +233,12 @@ export async function genererJsonValide<T>(
         const conforme = prefere(v);
         console.log('ia ok', modele, `${Date.now() - t0} ms`, `total ${Date.now() - debut} ms`, `${appels} appel(s)`, conforme ? '' : 'autre langue');
         const age = Date.now() - debut;
-        if (conforme && (!secours || age >= attenteSecoursMs)) return terminer(r);
+        if (montre === modele) return terminer(r);
+        if (!montre && conforme && (!secours || age >= attenteSecoursMs)) return terminer(r);
         if (!reserve || (conforme && !reserveConforme)) {
           reserve = r;
           reserveConforme = conforme;
-          plusTard(() => terminer(reserve!), conforme ? attenteSecoursMs - age : 5_000);
+          plusTard(rendreReserve, conforme ? attenteSecoursMs - age : 5_000);
         }
         if (!conforme) suite();
         verifierFin();
@@ -216,12 +246,14 @@ export async function genererJsonValide<T>(
     };
     const lancerSecours = () => {
       if (fini || secoursLance) return;
+      if (ecrit()) return plusTard(lancerSecours, 1_500);
       secoursLance = true;
       essayer('secours', lancerGemini);
     };
     const lancerGemini = () => {
       clearTimeout(relais);
       if (fini) return;
+      if (enCours > 0 && ecrit()) { relais = setTimeout(lancerGemini, 1_500); return; }
       while (prochain < file.length && estBloque(file[prochain])) prochain++;
       if (prochain >= file.length) {
         // Sans secours : on reprend la file après une courte pause (saturation), ou à la fin de la limite par
@@ -251,7 +283,8 @@ export async function genererJsonValide<T>(
       relais = setTimeout(lancerGemini, decalageMs);
       essayer(file[prochain++], lancerGemini);
     };
-    plusTard(() => terminer(reserve ?? { ok: false, appels }), limiteMs);
+    const arreter = () => terminer(reserve ?? { ok: false, appels });
+    plusTard(() => { if (montre) plusTard(arreter, 12_000); else arreter(); }, limiteMs);
     plusTard(lancerSecours, secoursApresMs);
     lancerGemini();
     verifierFin();

@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
+import 'dart:ui' as ui;
 
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -51,35 +52,41 @@ class ScanException implements Exception {
   final String message;
 }
 
+/// Type réel de l'image, d'après ses premiers octets. null = format refusé par le serveur.
+String? typeImage(Uint8List b) {
+  if (b.length > 4 && b[0] == 0xFF && b[1] == 0xD8) return 'image/jpeg';
+  if (b.length > 4 && b[0] == 0x89 && b[1] == 0x50 && b[2] == 0x4E && b[3] == 0x47) return 'image/png';
+  return null;
+}
+
+/// Rend l'image acceptable par le serveur : les autres formats (WebP…) et les fichiers trop lourds
+/// sont convertis en PNG réduit. null = ce n'est pas une image lisible.
+Future<Uint8List?> preparerImage(Uint8List octets) async {
+  try {
+    final tampon = await ui.ImmutableBuffer.fromUint8List(octets);
+    final codec = await ui.instantiateImageCodecWithSize(tampon, getTargetSize: (l, h) {
+      final e = 1500 / (l > h ? l : h);
+      return e >= 1 ? const ui.TargetImageSize() : ui.TargetImageSize(width: (l * e).round(), height: (h * e).round());
+    });
+    final image = (await codec.getNextFrame()).image;
+    try {
+      if (typeImage(octets) != null && octets.length <= 5000000) return octets;
+      return (await image.toByteData(format: ui.ImageByteFormat.png))?.buffer.asUint8List();
+    } finally {
+      image.dispose();
+      codec.dispose();
+    }
+  } catch (_) {
+    return null;
+  }
+}
+
 /// Analyse d'une ordonnance via l'Edge Function `scan-prescription`
 /// (OCR éphémère : l'image n'est jamais stockée, cahier §9.7).
 /// Requête : { mime_type, image_base64 } (JPEG ou PNG, 7 Mo de base64 au plus).
 class ScanOrdonnanceService {
-  /// Mettre true pour voir le design sans appeler le serveur (ex. fonction non déployée).
-  static const bool utiliserMock = false;
-
-  String? _mime(Uint8List b) {
-    if (b.length > 4 && b[0] == 0xFF && b[1] == 0xD8) return 'image/jpeg';
-    if (b.length > 4 && b[0] == 0x89 && b[1] == 0x50 && b[2] == 0x4E && b[3] == 0x47) return 'image/png';
-    return null;
-  }
-
   Future<ResultatScan> analyser(Uint8List image, {List<String> allergies = const []}) async {
-    if (utiliserMock) {
-      await Future.delayed(const Duration(seconds: 3));
-      return ResultatScan(lisible: true, restant: 29, avertissement: 'Lecture automatique à vérifier.', lignes: [
-        LigneOrdonnance(lu: 'Doliprane', dosage: '1000 mg', correspondances: [
-          Correspondance(id: 1, nom: 'Doliprane', dci: 'Paracétamol', dosage: '1000 mg'),
-          Correspondance(id: 2, nom: 'Efferalgan', dci: 'Paracétamol', dosage: '1000 mg'),
-        ]),
-        LigneOrdonnance(lu: 'Amoxicilline', dosage: '500 mg', correspondances: [
-          Correspondance(id: 3, nom: 'Clamoxyl', dci: 'Amoxicilline', dosage: '500 mg', surOrdonnance: true),
-        ]),
-        LigneOrdonnance(lu: 'Produit inconnu'),
-      ]);
-    }
-
-    final mime = _mime(image);
+    final mime = typeImage(image);
     if (mime == null) throw ScanException('Format non pris en charge : utilise une photo JPEG ou PNG.');
     final b64 = base64Encode(image);
     if (b64.length > 7000000) throw ScanException('Image trop lourde. Reprends la photo ou choisis-en une plus petite.');

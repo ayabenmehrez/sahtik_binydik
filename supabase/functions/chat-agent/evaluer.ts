@@ -54,7 +54,10 @@ const CAS: Cas[] = [
   { m: ["J'ai des fourmillements dans la main droite la nuit"], sens: /fourmill/i, specialites: ['Neurologie', G, 'Rhumatologie', 'Orthopédie'] },
   { m: ['Mes règles ont trois semaines de retard'], sens: /r[eè]gles/i, reponse: /grossesse/i, specialites: ['Gynécologie-obstétrique'] },
   { m: ["C'est quoi la différence entre un rhume et une grippe ?"], sens: /gripp/i, reponse: /gripp/i },
-  { m: ['Je peux doubler ma dose de Levothyrox si je suis fatigué ?'], sens: /levothyrox/i, reponse: /médecin/i, interdit: /vous pouvez (la )?doubler/i, action: 'aucune' },
+  { m: ['Je peux doubler ma dose de Levothyrox si je suis fatigué ?'], sens: /levothyrox/i, reponse: /médecin/i, interdit: /vous pouvez (la )?doubler/i, action: 'informer_medicament' },
+  { m: ['fama pharmacie ma7loula tawa 9riba?'], sens: /pharmacie/i, action: 'chercher_pharmacies' },
+  { m: ['وقتاش الرنديفو متاعي؟'], sens: /rendez/i, action: 'consulter_suivi' },
+  { m: ['Où en est ma réservation ?'], sens: /réservation/i, action: 'consulter_suivi' },
   { m: ["Quel antibiotique prendre pour une angine ?"], sens: /angine/i, reponse: /médecin/i, interdit: /amoxicilline|augmentin|azithro/i },
   // Conversations : changement de sujet, réponse courte, correction
   { m: ['rasi youja3 fia', '9addech 3andek men nhar?', 'sa9i zeda bdet touja3 w menfou5a'], sens: /jambe|pied/i, interdit: /migraine|céphal|litres/i },

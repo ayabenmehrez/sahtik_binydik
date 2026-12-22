@@ -4,7 +4,7 @@
 // réellement trouvées. Le modèle n'écrit jamais un nombre, une distance ou une disponibilité.
 // Code sans dépendance Deno : testable avec Node et une base simulée.
 import { contientAllergene } from './analyse.ts';
-import type { Action } from './schema.ts';
+import type { Action, Suivi } from './schema.ts';
 import type { Parler } from '../_shared/langue.ts';
 
 export type Position = { lat: number; lon: number } | null;
@@ -38,14 +38,22 @@ export async function resumeAnnuaireEnCache(sb: any): Promise<string> {
 }
 
 export async function resumeAnnuaire(sb: any): Promise<string> {
-  const { data, error } = await sb.from('annuaire_medecins').select('specialite').limit(1000);
+  const [{ data, error }, ph, inf] = await Promise.all([
+    sb.from('annuaire_medecins').select('specialite').limit(1000),
+    sb.from('pharmacies_publiques').select('id').limit(1000),
+    sb.rpc('annuaire_infirmiers', { p_latitude: null, p_longitude: null }),
+  ]);
   if (error || !data) return '';
+  const autres = [
+    ...(ph.error ? [] : [`Pharmacies inscrites : ${ph.data.length}.`]),
+    ...(inf.error ? [] : [`Infirmiers à domicile inscrits : ${inf.data.length}.`]),
+  ].join(' ');
   const n = new Map<string, number>();
   for (const m of data) if (m.specialite) n.set(m.specialite, (n.get(m.specialite) ?? 0) + 1);
-  if (n.size === 0) return 'Aucun médecin avec une spécialité renseignée n\'est inscrit pour le moment.';
+  if (n.size === 0) return `Aucun médecin avec une spécialité renseignée n'est inscrit pour le moment. ${autres}`;
   return 'Médecins inscrits par spécialité : ' +
     [...n].sort((a, b) => b[1] - a[1]).map(([s, c]) => `${s} (${c})`).join(', ') +
-    '. Toute autre spécialité : aucun inscrit.';
+    `. Toute autre spécialité : aucun inscrit. ${autres}`;
 }
 
 // ---------- Médecins (§9.5) ----------
@@ -200,6 +208,62 @@ export async function identifierMedicaments(
   return { type: 'medicaments_a_confirmer', lignes };
 }
 
+// ---------- Pharmacies proches, ouvertes ou de garde ----------
+
+async function chercherPharmacies(sb: any, a: Extract<Action, { type: 'chercher_pharmacies' }>, position: Position, maintenant: number) {
+  if (!position) return { type: 'position_requise', pour: 'chercher_pharmacies' };
+  const local = new Date(maintenant + 3600_000);           // heure de Tunis
+  const jour = local.getUTCDay() || 7;                     // 1 = lundi … 7 = dimanche
+  const heure = local.toISOString().slice(11, 19);
+  const [ph, ho, ga] = await Promise.all([
+    sb.from('pharmacies_publiques').select('id, nom, adresse, latitude, longitude, telephone, conventionnee_cnam').limit(1000),
+    sb.from('horaire_pharmacie').select('pharmacie_id, heure_debut, heure_fin, ferme').eq('jour', jour).limit(1000),
+    sb.from('garde_pharmacie').select('pharmacie_id, debut, fin').gte('fin', new Date(maintenant).toISOString()).limit(1000),
+  ]);
+  for (const r of [ph, ho, ga]) if (r.error) throw new Error(r.error.message);
+  const garde = new Set(ga.data.filter((g: any) => Date.parse(g.debut) <= maintenant && maintenant < Date.parse(g.fin)).map((g: any) => g.pharmacie_id));
+  const enHoraire = new Set(ho.data.filter((h: any) => !h.ferme && h.heure_debut <= heure && heure < h.heure_fin).map((h: any) => h.pharmacie_id));
+  const toutes = ph.data.filter((p: any) => p.latitude != null && p.longitude != null).map((p: any) => ({
+    id: p.id, nom: court(p.nom), adresse: court(p.adresse, 160), telephone: court(p.telephone, 30),
+    latitude: p.latitude, longitude: p.longitude, cnam: p.conventionnee_cnam === true,
+    distance_km: distanceKm(position.lat, position.lon, p.latitude, p.longitude),
+    garde: garde.has(p.id), ouverte: garde.has(p.id) || enHoraire.has(p.id),
+  })).sort((x: any, y: any) => x.distance_km - y.distance_km);
+  const ouvertes = toutes.filter((p: any) => p.ouverte);
+  const liste = a.ouverte && ouvertes.length > 0 ? ouvertes : toutes;
+  return { type: 'pharmacies_proches', ouverte: a.ouverte, total: toutes.length, ouvertes: ouvertes.length, pharmacies: liste.slice(0, 8) };
+}
+
+// ---------- Suivi du client (ses propres données, avec son identité) ----------
+
+const SUIVI: Record<Suivi, { rpc: string; actifs: string[]; date: string }> = {
+  rendez_vous: { rpc: 'lire_mes_rendez_vous', actifs: ['en_attente', 'confirme', 'contre_propose'], date: 'debut' },
+  reservations: { rpc: 'lire_mes_reservations', actifs: ['en_attente', 'confirmee'], date: 'retrait_limite_le' },
+  soins: { rpc: 'lire_mes_demandes_soin', actifs: ['en_attente', 'acceptee'], date: 'date_souhaitee' },
+  alertes: { rpc: 'lire_mes_alertes_retour_stock', actifs: ['active'], date: 'expire_le' },
+};
+
+async function consulterSuivi(sb: any, objet: Suivi, maintenant: number) {
+  const S = SUIVI[objet];
+  const { data, error } = await sb.rpc(S.rpc);
+  if (error) throw new Error(error.message);
+  let actifs = ((data ?? []) as any[]).filter((x) => S.actifs.includes(x.statut));
+  if (objet === 'rendez_vous') {
+    actifs = actifs.filter((x) => Date.parse(x.fin ?? x.debut) >= maintenant).sort((x, y) => Date.parse(x.debut) - Date.parse(y.debut));
+  }
+  const nom = (p: any) => court([p?.prenom, p?.nom].filter(Boolean).join(' '));
+  const elements = actifs.slice(0, 5).map((x) => ({
+    id: x.id, statut: x.statut, date: x[S.date] ?? null,
+    titre: objet === 'rendez_vous' ? `Dr ${nom(x.medecin)}` : objet === 'reservations' ? court(x.pharmacie?.nom)
+      : objet === 'soins' ? court((x.soins ?? []).join(', '), 160) || 'Soin à domicile' : court([x.medicament?.nom, x.medicament?.dosage].filter(Boolean).join(' ')),
+    detail: objet === 'rendez_vous' ? court([x.medecin?.specialite, x.medecin?.adresse].filter(Boolean).join(' · '), 160)
+      : objet === 'reservations' ? court((x.lignes ?? []).map((l: any) => `${l.nom} × ${l.quantite}`).join(', '), 160)
+      : objet === 'soins' ? nom(x.infirmier) || null : null,
+    telephone: court(x.medecin?.telephone ?? x.pharmacie?.telephone, 30),
+  }));
+  return { type: 'suivi', objet, total: actifs.length, elements };
+}
+
 export async function executerAction(
   sb: any, action: Action | null, position: Position, allergies: string[], maintenant = Date.now(),
 ): Promise<any> {
@@ -209,6 +273,13 @@ export async function executerAction(
       case 'chercher_medecins': return await chercherMedecins(sb, action, position, maintenant);
       case 'chercher_infirmiers': return await chercherInfirmiers(sb, action, position);
       case 'identifier_medicaments': return await identifierMedicaments(sb, action.medicaments, allergies);
+      case 'informer_medicament': {
+        const r = await identifierMedicaments(sb, action.medicaments.map((m) => ({ nom: m.nom, dci: null })), allergies);
+        return { ...r, type: 'fiche_medicament',
+          lignes: r.lignes.map((l: any, i: number) => ({ ...l, allergie: contientAllergene(action.medicaments[i].dci, allergies) || l.correspondances[0]?.allergie_signalee === true })) };
+      }
+      case 'chercher_pharmacies': return await chercherPharmacies(sb, action, position, maintenant);
+      case 'consulter_suivi': return await consulterSuivi(sb, action.objet, maintenant);
       case 'ouvrir_scanner': return { type: 'ouvrir_scanner' };
     }
   } catch (e) {
@@ -238,6 +309,13 @@ type Textes = {
   memeSubstance: (nom: string, dci: string) => string;
   allergie: (nom: string) => string;
   confirmer: string;
+  fiche: (produit: string, dci: string, forme: string, ordonnance: boolean) => string;
+  aucunePharmacie: string;
+  pharmacies: (n: number, ouvertes: number) => string;
+  pharmaciesFermees: (n: number) => string;
+  suiviVide: (o: Suivi) => string;
+  suivi: (o: Suivi, n: number) => string;
+  prochain: (quand: string, attente: boolean) => string;
 };
 
 const virgule = (d: number) => String(d).replace('.', ',');
@@ -263,6 +341,13 @@ const TEXTES: Record<Parler, Textes> = {
     memeSubstance: (m, d) => `« ${m} » n'est pas au catalogue sous ce nom ; voici les produits de même substance active (${d}). Faites vérifier toute substitution par votre pharmacien.`,
     allergie: (m) => `Attention : « ${m} » contient une substance déclarée dans vos allergies. Ne le prenez pas sans avis médical.`,
     confirmer: 'Confirmez la liste pour lancer la recherche en pharmacie.',
+    fiche: (p, d, f, o) => `Dans le catalogue de l'application : ${p} (${d})${f && `, ${f}`}, ${o ? 'délivré sur ordonnance' : 'délivré sans ordonnance'}.`,
+    aucunePharmacie: "Aucune pharmacie n'est inscrite dans l'application pour le moment.",
+    pharmacies: (n, o) => `${n} ${pl(n, 'pharmacie inscrite', 'pharmacies inscrites')}, dont ${o} ${pl(o, 'ouverte', 'ouvertes')} maintenant.`,
+    pharmaciesFermees: (n) => `Aucune pharmacie inscrite n'est ouverte ni de garde en ce moment, selon les horaires publiés (${n} ${pl(n, 'inscrite', 'inscrites')}).`,
+    suiviVide: (o) => ({ rendez_vous: "Vous n'avez aucun rendez-vous à venir.", reservations: "Vous n'avez aucune réservation en cours.", soins: "Vous n'avez aucune demande de soin en cours.", alertes: "Vous n'avez aucune alerte de retour en stock active." })[o],
+    suivi: (o, n) => `Vous avez ${n} ${({ rendez_vous: 'rendez-vous à venir', reservations: pl(n, 'réservation en cours', 'réservations en cours'), soins: pl(n, 'demande de soin en cours', 'demandes de soin en cours'), alertes: pl(n, 'alerte active', 'alertes actives') })[o]}.`,
+    prochain: (q, a) => `Le prochain est ${q}${a ? ', en attente de confirmation' : ''}.`,
   },
   ar: {
     erreur: 'تعذّر البحث في قاعدة البيانات الآن. أعد المحاولة بعد قليل.',
@@ -283,6 +368,13 @@ const TEXTES: Record<Parler, Textes> = {
     memeSubstance: (m, d) => `« ${m} » غير موجود بهذا الاسم؛ هذه أدوية بنفس المادة الفعّالة (${d}). استشر الصيدلي قبل أي استبدال.`,
     allergie: (m) => `تنبيه: « ${m} » يحتوي على مادة مصرّح بحساسيتك لها. لا تستعمله قبل استشارة طبيب أو صيدلي.`,
     confirmer: 'أكّد القائمة لأبحث عنها في الصيدليات.',
+    fiche: (p, d, f, o) => `في دليل الأدوية بالتطبيق: ${p} (${d})${f && `، ${f}`}، ${o ? 'يُصرف بوصفة طبية' : 'يُصرف بدون وصفة'}.`,
+    aucunePharmacie: 'لا توجد حاليًا أي صيدلية مسجّلة في التطبيق.',
+    pharmacies: (n, o) => `عدد الصيدليات المسجّلة: ${n}، المفتوحة الآن: ${o}.`,
+    pharmaciesFermees: (n) => `لا توجد الآن صيدلية مسجّلة مفتوحة أو مناوبة حسب الأوقات المنشورة (عدد المسجّلة: ${n}).`,
+    suiviVide: (o) => ({ rendez_vous: 'ليس لديك أي موعد قادم.', reservations: 'ليس لديك أي حجز جارٍ.', soins: 'ليس لديك أي طلب رعاية جارٍ.', alertes: 'ليس لديك أي تنبيه نشط.' })[o],
+    suivi: (o, n) => `${({ rendez_vous: 'عدد مواعيدك القادمة', reservations: 'عدد حجوزاتك الجارية', soins: 'عدد طلبات الرعاية الجارية', alertes: 'عدد تنبيهاتك النشطة' })[o]}: ${n}.`,
+    prochain: (q, a) => `الموعد القادم: ${q}${a ? '، في انتظار التأكيد' : ''}.`,
   },
   tn: {
     erreur: 'ما نجمتش نلوّج في القايمة توّة. عاود جرّب بعد شوية.',
@@ -303,6 +395,13 @@ const TEXTES: Record<Parler, Textes> = {
     memeSubstance: (m, d) => `« ${m} » موش موجود بالاسم هذا، أما هاذم أدوية فيهم نفس المادة الفعّالة (${d}). اسأل الصيدلي قبل ما تبدّل.`,
     allergie: (m) => `رد بالك: « ${m} » فيه مادة مصرّح اللي عندك حساسية منها. ما تاخذوش قبل ما تسأل طبيب ولا صيدلي.`,
     confirmer: 'أكّد القايمة باش نلوّج عليها في الصيدليات.',
+    fiche: (p, d, f, o) => `في قايمة الدواء متاع التطبيق: ${p} (${d})${f && `، ${f}`}، ${o ? 'يتباع كان بالوصفة' : 'يتباع من غير وصفة'}.`,
+    aucunePharmacie: 'ما فمّاش توّة حتى صيدلية مسجّلة في التطبيق.',
+    pharmacies: (n, o) => `فمّا ${n} ${pl(n, 'صيدلية مسجّلة', 'صيدليات مسجّلين')}، منهم ${o} محلولة توّة.`,
+    pharmaciesFermees: (n) => `ما فمّا حتى صيدلية مسجّلة محلولة ولا في الحراسة توّة، حسب الأوقات المنشورة (المسجّلين: ${n}).`,
+    suiviVide: (o) => ({ rendez_vous: 'ما عندك حتى رنديفو جاي.', reservations: 'ما عندك حتى حجز متاع دواء توّة.', soins: 'ما عندك حتى طلب فرملي توّة.', alertes: 'ما عندك حتى تنبيه على الدواء توّة.' })[o],
+    suivi: (o, n) => `عندك ${n} ${({ rendez_vous: 'رنديفو جاي', reservations: 'حجز دواء', soins: 'طلب فرملي', alertes: 'تنبيه على الدواء' })[o]}.`,
+    prochain: (q, a) => `الرنديفو الجاي: ${q}${a ? '، مازال ما تأكّدش' : ''}.`,
   },
   az: {
     erreur: "Ma najjamtech nlawej fel annuaire tawa. 3awed jarreb ba3d chwaya.",
@@ -323,6 +422,13 @@ const TEXTES: Record<Parler, Textes> = {
     memeSubstance: (m, d) => `« ${m} » mouch mawjoud bel esm hedha, ama hedhom dwe fihom nafs el substance active (${d}). Es2el el pharmacien 9bal ma tbaddel.`,
     allergie: (m) => `Rod belek: « ${m} » fih substance msajla fel allergies mte3ek. Ma tekhdhouch 9bal ma tes2el tbib wala pharmacien.`,
     confirmer: 'Akked el liste bech nlawej 3liha fel pharmaciet.',
+    fiche: (p, d, f, o) => `Fel catalogue mta3 el application: ${p} (${d})${f && `, ${f}`}, ${o ? 'yetba3 ken b ordonnance' : 'yetba3 men ghir ordonnance'}.`,
+    aucunePharmacie: 'Ma famech tawa 7atta pharmacie msajla fel application.',
+    pharmacies: (n, o) => `Fama ${n} ${pl(n, 'pharmacie msajla', 'pharmaciet msajlin')}, menhom ${o} ma7loula tawa.`,
+    pharmaciesFermees: (n) => `Ma fama 7atta pharmacie msajla ma7loula wala de garde tawa, 7asb el horaires elli mawjoudin (${n} msajla).`,
+    suiviVide: (o) => ({ rendez_vous: 'Ma 3andek 7atta rendez-vous jey.', reservations: 'Ma 3andek 7atta réservation mta3 dwe tawa.', soins: 'Ma 3andek 7atta demande mta3 infirmier tawa.', alertes: 'Ma 3andek 7atta alerte 3al dwe tawa.' })[o],
+    suivi: (o, n) => `3andek ${n} ${({ rendez_vous: 'rendez-vous jey', reservations: 'réservation mta3 dwe', soins: 'demande mta3 infirmier', alertes: 'alerte 3al dwe' })[o]}.`,
+    prochain: (q, a) => `El rendez-vous ejjey: ${q}${a ? ', mezel ma tconfirmech' : ''}.`,
   },
 };
 
@@ -370,6 +476,28 @@ export function constater(r: any, parler: Parler, maintenant = Date.now()): stri
       const soin = r.type_soin ?? '';
       if (r.total === 0) return T.aucunInfirmier(soin);
       return r.dans_zone === 0 ? T.infirmiersHorsZone(r.total, soin) : T.infirmiers(r.dans_zone, soin);
+    }
+    case 'fiche_medicament': {
+      for (const l of r.lignes) {
+        const c = l.correspondances[0];
+        if (!c) p.push(T.horsCatalogue(l.lu));
+        else p.push(T.fiche([c.nom, String(c.nom).includes(c.dosage ?? '') ? null : c.dosage].filter(Boolean).join(' '), c.dci ?? '', c.forme ?? '', c.sur_ordonnance));
+        if (l.allergie) p.push(T.allergie(l.lu));
+      }
+      return p.join(' ');
+    }
+    case 'pharmacies_proches': {
+      if (r.total === 0) return T.aucunePharmacie;
+      p.push(r.ouverte && r.ouvertes === 0 ? T.pharmaciesFermees(r.total) : T.pharmacies(r.total, r.ouvertes));
+      p.push(T.distance(r.pharmacies[0].distance_km).replace(/^Le /, 'La '));
+      return p.join(' ');
+    }
+    case 'suivi': {
+      if (r.total === 0) return T.suiviVide(r.objet);
+      p.push(T.suivi(r.objet, r.total));
+      // Ni nom ni lieu ici : ce texte repart avec la conversation. Le détail est dans la fiche.
+      if (r.objet === 'rendez_vous') p.push(T.prochain(libelleCreneau(r.elements[0].date, parler, maintenant), r.elements[0].statut !== 'confirme'));
+      return p.join(' ');
     }
     case 'medicaments_a_confirmer': {
       for (const l of r.lignes) {

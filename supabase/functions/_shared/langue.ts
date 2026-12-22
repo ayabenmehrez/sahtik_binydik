@@ -82,6 +82,8 @@ const VERS_LATIN: Record<string, string> = { 'ا': 'a', 'أ': 'a', 'إ': 'i', '�
 const VERS_ARABE: Record<string, string> = { ch: 'ش', sh: 'ش', kh: 'خ', gh: 'غ', th: 'ث', dh: 'ذ', ou: 'و', a: 'ا', b: 'ب', c: 'ك', d: 'د', e: 'ا',
   f: 'ف', g: 'ڨ', h: 'ه', i: 'ي', j: 'ج', k: 'ك', l: 'ل', m: 'م', n: 'ن', o: 'و', p: 'ب', q: 'ق', r: 'ر', s: 'س', t: 'ت', u: 'و', v: 'ف',
   w: 'و', x: 'كس', y: 'ي', z: 'ز', 2: 'ء', 3: 'ع', 5: 'خ', 7: 'ح', 9: 'ق' };
+// Mot mêlant les deux écritures (« yfحصek ») : illisible
+export const MOT_MELANGE = /[a-z][\u0621-\u064A]|[\u0621-\u064A][a-z]/;
 export function unifierEcriture(texte: string, parler: Parler): string {
   return texte.replace(/[a-zà-ÿ0-9'\u0621-\u0652]+/giu, (mot) => {
     if (!/[a-zà-ÿ][\u0621-\u064A]|[\u0621-\u064A][a-zà-ÿ]/i.test(mot) || /[A-Z]{2,}/.test(mot)) return mot;

@@ -37,7 +37,7 @@ class ReponseAgent {
   final String? question;
 
   /// Résultats interactifs : `type` = medecins | infirmiers | medicaments_a_confirmer
-  /// | ouvrir_scanner | position_requise | erreur | pharmacies
+  /// | ouvrir_scanner | position_requise | erreur | pharmacies | pharmacies_proches | suivi | fiche_medicament
   final Map<String, dynamic>? resultats;
   final List<String> motsCles;
 
@@ -94,6 +94,9 @@ class MessageChat {
 
   /// Résultats déjà traités (confirmation faite, recherche lancée) : on masque les boutons.
   bool traite = false;
+
+  /// false pendant l'affichage progressif de la réponse (elle est déjà reçue et contrôlée en entier).
+  bool revele = true;
 }
 
 /// Médicament confirmé par le client avant la recherche multi-pharmacies.
@@ -119,6 +122,9 @@ class AgentService {
 
   ({double lat, double lon})? _position;
   bool _positionRefusee = false;
+
+  /// Ville choisie par le client quand sa position est inconnue (ordinateur, localisation refusée).
+  ({double lat, double lon})? centreChoisi;
   bool _consentement = false;
   List<String>? _allergies;
   DateTime? _allergiesLe;
@@ -140,7 +146,10 @@ class AgentService {
 
   // ---------- Conversation ----------
 
-  Future<ReponseAgent> envoyer(List<MessageChat> historique) async {
+  /// [surTexte] reçoit le texte en direct : phrases déjà contrôlées par le serveur, cumulées (vide = effacer).
+  /// [surRecherche] : le texte est écrit, le serveur interroge la base.
+  Future<ReponseAgent> envoyer(List<MessageChat> historique,
+      {void Function(String texte)? surTexte, void Function()? surRecherche}) async {
     // Tours alternés user/model : deux messages consécutifs du même côté sont fusionnés
     final messages = <Map<String, String>>[];
     for (final m in historique.where((m) => m.texte.trim().isNotEmpty)) {
@@ -163,13 +172,14 @@ class AgentService {
       'messages': messages.length > 20 ? messages.sublist(messages.length - 20) : messages,
       if (pos != null) 'position': {'latitude': pos.lat, 'longitude': pos.lon},
       'allergies': await lectureAllergies,
-    });
+      if (surTexte != null) 'flux': true,
+    }, surTexte: surTexte, surRecherche: surRecherche);
     return ReponseAgent.depuisJson(d);
   }
 
   /// Recherche multi-pharmacies d'une liste confirmée (sans appel au modèle, pas de quota).
   Future<Map<String, dynamic>> chercherPharmacies(List<MedicamentChoisi> medicaments, {int rayonKm = 10}) async {
-    final pos = await position();
+    final pos = await position() ?? centreChoisi;
     if (pos == null) {
       throw AgentException('Active ta localisation pour trouver les pharmacies proches.', code: 'position_requise');
     }
@@ -182,10 +192,15 @@ class AgentService {
     });
   }
 
-  Future<Map<String, dynamic>> _invoquer(Map<String, dynamic> corps) async {
+  Future<Map<String, dynamic>> _invoquer(Map<String, dynamic> corps,
+      {void Function(String)? surTexte, void Function()? surRecherche}) async {
     try {
       final r = await _db.functions.invoke('chat-agent', body: corps).timeout(const Duration(seconds: 70));
-      final d = r.data;
+      // Urgence, quota et refus arrivent en JSON immédiat ; le reste en direct
+      final brut = r.data;
+      final d = brut is Stream<List<int>>
+          ? await lireFluxAgent(brut.timeout(const Duration(seconds: 40)), surTexte: surTexte, surRecherche: surRecherche)
+          : brut;
       if (d is! Map) throw AgentException('Réponse inattendue du serveur.');
       return Map<String, dynamic>.from(d);
     } on FunctionException catch (e) {
@@ -322,6 +337,28 @@ class AgentService {
       return 'erreur';
     }
   }
+}
+
+/// Lit la réponse en direct de `chat-agent` (text/event-stream) et renvoie la réponse finale complète.
+Future<Map<String, dynamic>> lireFluxAgent(Stream<List<int>> octets,
+    {void Function(String texte)? surTexte, void Function()? surRecherche}) async {
+  await for (final ligne in octets.transform(utf8.decoder).transform(const LineSplitter())) {
+    if (!ligne.startsWith('data:')) continue;
+    final e = jsonDecode(ligne.substring(5));
+    if (e is! Map) continue;
+    switch (e['type']) {
+      case 'texte':
+        surTexte?.call('${e['texte'] ?? ''}');
+      case 'recherche':
+        surRecherche?.call();
+      case 'fin':
+        final r = Map<String, dynamic>.from(e['reponse'] as Map);
+        if (r['code'] == 'ok' || r['code'] == 'mode_degrade') return r;
+        throw AgentException("L'assistant est indisponible pour le moment. Réessaie dans un instant.", code: '${r['code']}');
+    }
+  }
+  // Connexion coupée avant la fin : jamais une réponse incomplète présentée comme complète
+  throw AgentException('La réponse a été interrompue. Réessaie.');
 }
 
 /// Mémoire LOCALE de l'agent (§9.10) : seuls les mots-clés et les réponses que le client

@@ -1,593 +1,496 @@
 import 'dart:async';
-import 'dart:math' as math;
-import 'dart:typed_data';
-import 'dart:ui' as ui;
 
-import 'package:camera/camera.dart';
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/foundation.dart';
 import 'package:image_picker/image_picker.dart';
-import 'package:supabase_flutter/supabase_flutter.dart';
+import 'package:material_ui/material_ui.dart';
 
-import '../authentification/composants_auth.dart' show authBleu;
+import '../accueil/style_accueil.dart';
 import 'agent_service.dart';
+import 'depot_fichier.dart';
+import 'resultat_scan.dart';
 import 'scan_ordonnance_service.dart';
 
-const _marine = Color(0xFF061440);
-const _cyan = Color(0xFF3FA2FF);
+/// Téléphone ou tablette, y compris quand l'application est ouverte dans leur navigateur.
+bool get appareilMobile => defaultTargetPlatform == TargetPlatform.android || defaultTargetPlatform == TargetPlatform.iOS;
 
-/// Scanner d'ordonnance (maquette « Scanner une ordonnance »).
-/// [onConfirmer] reçoit la liste de médicaments validée par le client
-/// (étape suivante : recherche multi-pharmacies, cahier §9.7).
+/// Lecture d'une ordonnance (cahier §9.7) : choisir l'image, la vérifier, l'analyser, confirmer la liste.
+///
+/// Sur ordinateur : import d'un fichier seulement. Sur téléphone et tablette : appareil photo ou import.
 class PageScanner extends StatefulWidget {
-  const PageScanner({super.key, this.onConfirmer});
+  const PageScanner({super.key, this.onConfirmer, this.service, this.choisir, this.accord});
+
+  /// Reçoit la liste de médicaments validée par le patient.
   final void Function(List<LigneOrdonnance> medicaments)? onConfirmer;
+
+  /// Remplacés dans les tests.
+  final ScanOrdonnanceService? service;
+  final Future<Uint8List?> Function(ImageSource source)? choisir;
+  final Future<bool> Function()? accord;
 
   @override
   State<PageScanner> createState() => _PageScannerState();
 }
 
-class _PageScannerState extends State<PageScanner> with SingleTickerProviderStateMixin {
-  final _db = Supabase.instance.client;
-  final _service = ScanOrdonnanceService();
+class _PageScannerState extends State<PageScanner> {
+  late final ScanOrdonnanceService _service = widget.service ?? ScanOrdonnanceService();
   final _agent = AgentService();
-  late final AnimationController _ligne =
-      AnimationController(vsync: this, duration: const Duration(milliseconds: 2400))..repeat(reverse: true);
+  void Function()? _arreterDepot;
 
-  CameraController? _cam;
-  bool _cameraKo = false;
-  bool _torche = false;
-  bool _analyse = false;
   Uint8List? _photo;
+  bool _analyse = false, _survol = false;
+  String? _erreur;
+  ResultatScan? _resultat;
+  List<LigneOrdonnance> _lignes = [];
+
+  /// Une analyse abandonnée ou remplacée ne doit plus rien afficher.
+  int _demande = 0;
 
   @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) => _demarrer());
+    _arreterDepot = ecouterDepot(
+      onSurvol: (s) {
+        if (mounted && s != _survol) setState(() => _survol = s);
+      },
+      onFichier: (o) {
+        if (mounted && !_analyse) _montrer(o);
+      },
+    );
   }
 
   @override
   void dispose() {
-    _ligne.dispose();
-    _cam?.dispose();
+    _arreterDepot?.call();
     super.dispose();
   }
 
-  // ---------- Démarrage : consentement puis caméra ----------
+  // ---------- Actions ----------
 
-  Future<void> _demarrer() async {
-    if (!await _consentementOk()) {
-      if (mounted) Navigator.of(context).pop();
-      return;
-    }
-    try {
-      final cams = await availableCameras();
-      final cam = cams.firstWhere((c) => c.lensDirection == CameraLensDirection.back, orElse: () => cams.first);
-      final ctrl = CameraController(cam, ResolutionPreset.high, enableAudio: false);
-      await ctrl.initialize();
-      if (!mounted) {
-        await ctrl.dispose();
-        return;
-      }
-      setState(() => _cam = ctrl);
-    } catch (_) {
-      if (mounted) setState(() => _cameraKo = true);
-    }
+  Future<Uint8List?> _lireImage(ImageSource source) async {
+    final f = await ImagePicker().pickImage(source: source, maxWidth: 1800, maxHeight: 2400, imageQuality: 88);
+    return f?.readAsBytes();
   }
 
-  /// Le consentement santé est requis avant le scan (guide §5, migration 24).
-  Future<bool> _consentementOk() async {
-    final uid = _db.auth.currentUser?.id;
-    if (uid == null) return false;
-    try {
-      final r = await _db.from('profiles').select('consentement_sante_le').eq('id', uid).maybeSingle();
-      if (r?['consentement_sante_le'] != null) return true;
-    } catch (_) {}
-    if (!mounted) return false;
-    final accepte = await showDialog<bool>(
-      context: context,
-      barrierDismissible: false,
-      builder: (_) => AlertDialog(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
-        title: const Text('Avant de scanner', style: TextStyle(fontWeight: FontWeight.w800)),
-        content: const Text(
-          'Ton ordonnance sera envoyée à un fournisseur d\'intelligence artificielle pour en lire les médicaments. '
-          'Elle contient des données de santé et des noms (patient, médecin).\n\n'
-          'HealthConnect ne conserve aucune image : l\'analyse se fait en mémoire. '
-          'Avec l\'offre gratuite utilisée pendant les essais, Google peut utiliser l\'image pour améliorer ses produits : '
-          'cache les noms avant de scanner.\n\n'
-          'J\'accepte le traitement de mes données de santé (loi n° 2004-63).',
-        ),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Refuser')),
-          FilledButton(
-            style: FilledButton.styleFrom(backgroundColor: authBleu),
-            onPressed: () => Navigator.pop(context, true),
-            child: const Text('J\'accepte'),
-          ),
-        ],
-      ),
-    );
-    if (accepte != true) return false;
-    try {
-      await _db.rpc('donner_consentement_sante');
-      return true;
-    } catch (_) {
-      _message('Impossible d\'enregistrer ton consentement. Réessaie.');
-      return false;
-    }
-  }
-
-  // ---------- Capture et analyse ----------
-
-  Future<void> _basculerTorche() async {
-    final c = _cam;
-    if (c == null) return;
-    try {
-      await c.setFlashMode(_torche ? FlashMode.off : FlashMode.torch);
-      if (mounted) setState(() => _torche = !_torche);
-    } catch (_) {
-      _message('Le flash n\'est pas disponible sur cet appareil.');
-    }
-  }
-
-  Future<void> _capturer() async {
-    final c = _cam;
-    if (c == null || _analyse) return;
-    try {
-      final f = await c.takePicture();
-      await _analyser(await f.readAsBytes());
-    } catch (_) {
-      _message('La capture a échoué. Réessaie.');
-    }
-  }
-
-  Future<void> _importer() async {
+  Future<void> _choisir(ImageSource source) async {
     if (_analyse) return;
-    final f = await ImagePicker().pickImage(source: ImageSource.gallery, maxWidth: 1800, imageQuality: 85);
-    if (f != null) await _analyser(await f.readAsBytes());
+    try {
+      final o = await (widget.choisir ?? _lireImage)(source);
+      if (o != null && mounted) await _montrer(o);
+    } catch (e) {
+      debugPrint('Choix de l’image : $e');
+      if (!mounted) return;
+      setState(() => _erreur = source == ImageSource.camera
+          ? 'L’appareil photo n’est pas accessible. Autorise-le dans les réglages, ou importe une image.'
+          : 'Impossible d’ouvrir cette image. Essaie avec une photo JPEG ou PNG.');
+    }
   }
 
-  Future<void> _analyser(Uint8List octets) async {
+  Future<void> _montrer(Uint8List octets) async {
+    final image = await preparerImage(octets);
+    if (!mounted) return;
     setState(() {
-      _photo = octets;
-      _analyse = true;
+      _demande++;
+      _resultat = null;
+      _erreur = image == null ? 'Ce fichier n’est pas une image lisible. Choisis une photo JPEG ou PNG.' : null;
+      if (image != null) _photo = image;
     });
+  }
+
+  void _recommencer() => setState(() {
+        _demande++;
+        _photo = null;
+        _resultat = null;
+        _erreur = null;
+        _analyse = false;
+      });
+
+  Future<void> _analyser() async {
+    final photo = _photo;
+    if (photo == null || _analyse) return;
+    final n = ++_demande;
+    setState(() {
+      _analyse = true;
+      _erreur = null;
+    });
+    String? erreur;
+    ResultatScan? resultat;
     try {
-      final res = await _service.analyser(octets, allergies: await _agent.allergies());
-      if (!mounted) return;
-      setState(() => _analyse = false);
-      if (!res.lisible) {
-        _message('Ordonnance illisible. Réessaie avec une photo plus nette et bien éclairée.');
+      if (!await (widget.accord ?? _accord)()) {
+        erreur = 'Sans ton accord, l’ordonnance n’est pas envoyée. Tu peux écrire les noms des médicaments dans la discussion.';
       } else {
-        final valide = await showModalBottomSheet<List<LigneOrdonnance>>(
-          context: context,
-          isScrollControlled: true,
-          backgroundColor: Colors.transparent,
-          builder: (_) => _FeuilleResultat(resultat: res),
-        );
-        if (valide != null && valide.isNotEmpty) {
-          if (widget.onConfirmer != null) {
-            widget.onConfirmer!(valide);
-          } else {
-            _message('Recherche multi-pharmacies : prochaine étape.');
-          }
+        final allergies = widget.service == null ? await _agent.allergies() : const <String>[];
+        if (n != _demande) return;
+        final r = await _service.analyser(photo, allergies: allergies);
+        if (!r.lisible) {
+          erreur = 'Je n’arrive pas à lire cette ordonnance. Reprends-la à plat, bien éclairée, avec tout le texte visible.';
+        } else {
+          resultat = r;
         }
       }
     } on ScanException catch (e) {
-      _message(e.message);
-    } catch (_) {
-      _message('Analyse impossible pour le moment. Utilise la recherche directe de médicaments.');
+      erreur = e.message;
+    } catch (e) {
+      debugPrint('Analyse : $e');
+      erreur = 'Analyse impossible pour le moment. Réessaie, ou écris les noms des médicaments dans la discussion.';
     }
-    if (mounted) {
-      setState(() {
-        _analyse = false;
-        _photo = null;
-      });
-    }
-  }
-
-  void _message(String t) {
-    if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(t)));
-  }
-
-  // ---------- UI ----------
-
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: _marine,
-      body: Stack(
-        children: [
-          Positioned.fill(
-            child: DecoratedBox(
-              decoration: const BoxDecoration(
-                gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Color(0xFF040D2E), Color(0xFF0A2574)]),
-              ),
-            ),
-          ),
-          Positioned(left: 0, right: 0, bottom: 0, height: 240, child: CustomPaint(painter: _VaguesPainter())),
-          SafeArea(
-            child: Column(
-              children: [
-                _entete(),
-                Expanded(child: Center(child: _cadre())),
-                _commandes(),
-                _carteIa(),
-                const SizedBox(height: 16),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _entete() => Padding(
-        padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
-        child: Row(children: [
-          _rond(Icons.arrow_back_ios_new, () => Navigator.of(context).maybePop()),
-          const Expanded(
-            child: Text('Scanner une ordonnance', textAlign: TextAlign.center,
-                style: TextStyle(color: Colors.white, fontSize: 17, fontWeight: FontWeight.w700)),
-          ),
-          _rond(_torche ? Icons.flash_on : Icons.bolt, _basculerTorche, actif: _torche),
-        ]),
-      );
-
-  Widget _rond(IconData i, VoidCallback tap, {bool actif = false}) => GestureDetector(
-        onTap: tap,
-        child: Container(
-          width: 42, height: 42,
-          decoration: BoxDecoration(
-            shape: BoxShape.circle,
-            color: actif ? _cyan.withOpacity(0.35) : Colors.white.withOpacity(0.12),
-            border: Border.all(color: Colors.white24),
-          ),
-          child: Icon(i, color: Colors.white, size: 20),
-        ),
-      );
-
-  Widget _cadre() {
-    return LayoutBuilder(builder: (context, box) {
-      final largeur = (box.maxWidth * 0.8).clamp(200.0, 420.0);
-      final hauteur = (largeur * 1.2).clamp(200.0, box.maxHeight - 16);
-      return SizedBox(
-        width: largeur, height: hauteur,
-        child: Stack(fit: StackFit.expand, children: [
-          Container(
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(22),
-              boxShadow: [BoxShadow(color: _cyan.withOpacity(0.35), blurRadius: 36, spreadRadius: 2)],
-            ),
-            child: ClipRRect(borderRadius: BorderRadius.circular(22), child: _contenuCadre()),
-          ),
-          CustomPaint(painter: _CoinsPainter()),
-          AnimatedBuilder(
-            animation: _ligne,
-            builder: (_, __) => Positioned(
-              left: 8, right: 8, top: 12 + (hauteur - 28) * _ligne.value,
-              child: Container(
-                height: 3,
-                decoration: BoxDecoration(
-                  gradient: const LinearGradient(colors: [Colors.transparent, _cyan, Colors.transparent]),
-                  boxShadow: [BoxShadow(color: _cyan.withOpacity(0.9), blurRadius: 14, spreadRadius: 1)],
-                ),
-              ),
-            ),
-          ),
-        ]),
-      );
+    if (!mounted || n != _demande) return;
+    setState(() {
+      _analyse = false;
+      _erreur = erreur;
+      _resultat = resultat;
+      _lignes = [...?resultat?.lignes];
     });
   }
 
-  Widget _contenuCadre() {
-    if (_photo != null) return Image.memory(_photo!, fit: BoxFit.cover);
-    final c = _cam;
-    if (c != null && c.value.isInitialized) {
-      return FittedBox(
-        fit: BoxFit.cover,
-        child: SizedBox(width: c.value.aspectRatio * 100, height: 100, child: CameraPreview(c)),
-      );
-    }
-    return Container(
-      color: Colors.white.withOpacity(0.06),
-      alignment: Alignment.center,
-      padding: const EdgeInsets.all(24),
-      child: _cameraKo
-          ? const Text('Caméra indisponible.\nImporte une photo de ton ordonnance.',
-              textAlign: TextAlign.center, style: TextStyle(color: Colors.white70))
-          : const CircularProgressIndicator(color: _cyan),
-    );
-  }
-
-  Widget _commandes() => Padding(
-        padding: const EdgeInsets.symmetric(vertical: 14),
-        child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-          _rond(Icons.photo_library_outlined, _importer),
-          const SizedBox(width: 28),
-          GestureDetector(
-            onTap: _capturer,
-            child: Container(
-              width: 74, height: 74,
-              padding: const EdgeInsets.all(5),
-              decoration: BoxDecoration(shape: BoxShape.circle, border: Border.all(color: Colors.white, width: 3)),
-              child: Container(
-                decoration: const BoxDecoration(shape: BoxShape.circle, color: authBleu),
-                child: _analyse
-                    ? const Padding(padding: EdgeInsets.all(18), child: CircularProgressIndicator(strokeWidth: 3, color: Colors.white))
-                    : const Icon(Icons.document_scanner_outlined, color: Colors.white, size: 30),
-              ),
-            ),
+  /// L'accord est demandé juste avant l'envoi de l'image, jamais pour ouvrir la page.
+  Future<bool> _accord() async {
+    if (await _agent.consentementDonne()) return true;
+    if (!mounted) return false;
+    final oui = await showDialog<bool>(
+      context: context,
+      builder: (c) => Theme(data: themeClient(Theme.of(c)), child: AlertDialog(
+        title: const Text('Envoyer l’ordonnance ?'),
+        content: const SingleChildScrollView(
+          child: Text(
+            'L’image est envoyée à un fournisseur d’intelligence artificielle pour lire les médicaments. '
+            'Elle contient des données de santé et des noms.\n\n'
+            'HealthConnect ne conserve pas l’image. Avec l’offre gratuite utilisée pendant les essais, Google peut s’en servir '
+            'pour améliorer ses produits : cache les noms avant de photographier.\n\n'
+            'J’accepte le traitement de mes données de santé (loi n° 2004-63).',
           ),
-          const SizedBox(width: 28),
-          const SizedBox(width: 42),
-        ]),
-      );
-
-  Widget _carteIa() => Padding(
-        padding: const EdgeInsets.fromLTRB(18, 0, 18, 0),
-        child: SizedBox(
-          height: 150,
-          child: Stack(clipBehavior: Clip.none, children: [
-            // Panneau en verre bleu clair
-            Positioned(
-              left: 0, right: 0, bottom: 0, height: 104,
-              child: ClipRRect(
-                borderRadius: BorderRadius.circular(26),
-                child: Container(
-                  decoration: BoxDecoration(
-                    gradient: const LinearGradient(
-                      begin: Alignment.topLeft, end: Alignment.bottomRight,
-                      colors: [Color(0xFF3B86F0), Color(0xFF1250C4), Color(0xFF0A3A9A)],
-                    ),
-                    borderRadius: BorderRadius.circular(26),
-                    border: Border.all(color: Colors.white.withOpacity(0.30)),
-                    boxShadow: [BoxShadow(color: _cyan.withOpacity(0.35), blurRadius: 18)],
-                  ),
-                  child: CustomPaint(painter: _OndesCartePainter()),
-                ),
-              ),
-            ),
-            // Robot : dépasse du haut du panneau
-            Positioned(
-              left: 8, bottom: 0, height: 150,
-              child: Image.asset('assets/images/robot_ia.png', fit: BoxFit.fitHeight),
-            ),
-            Positioned(
-              left: 112, right: 14, bottom: 0, height: 104,
-              child: Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.start, children: [
-                const Text('IA Santé', style: TextStyle(color: Color(0xFFB9F3FF), fontSize: 19, fontWeight: FontWeight.w800)),
-                const SizedBox(height: 6),
-                Text(
-                  _analyse ? 'Analyse de votre ordonnance…\nVeuillez patienter ♡' : 'Cadrez votre ordonnance,\npuis appuyez pour scanner ♡',
-                  style: const TextStyle(color: Colors.white, fontSize: 13.5, height: 1.35),
-                ),
-              ]),
-            ),
-          ]),
         ),
-      );
-}
-
-// ---------- Résultat : le client confirme ou corrige la liste (cahier §9.7 étape 1) ----------
-
-class _FeuilleResultat extends StatefulWidget {
-  const _FeuilleResultat({required this.resultat});
-  final ResultatScan resultat;
-  @override
-  State<_FeuilleResultat> createState() => _FeuilleResultatState();
-}
-
-class _FeuilleResultatState extends State<_FeuilleResultat> {
-  late final List<LigneOrdonnance> _lignes = [...widget.resultat.lignes];
-  final _ajout = TextEditingController();
-
-  @override
-  void dispose() {
-    _ajout.dispose();
-    super.dispose();
-  }
-
-  void _ajouter() {
-    final t = _ajout.text.trim();
-    if (t.isEmpty) return;
-    setState(() => _lignes.add(LigneOrdonnance(lu: t)));
-    _ajout.clear();
-  }
-
-  Widget _carte(int i) {
-    final l = _lignes[i];
-    return Container(
-      margin: const EdgeInsets.only(bottom: 10),
-      padding: const EdgeInsets.fromLTRB(14, 10, 6, 12),
-      decoration: BoxDecoration(color: const Color(0xFFF3F6FF), borderRadius: BorderRadius.circular(18)),
-      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Row(children: [
-          Expanded(child: Text(l.affichage, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800))),
-          IconButton(
-            visualDensity: VisualDensity.compact,
-            icon: const Icon(Icons.close, size: 20, color: authBleu),
-            onPressed: () => setState(() => _lignes.removeAt(i)),
-          ),
-        ]),
-        if (l.detail.isNotEmpty) Text('Lu : ${l.detail}', style: const TextStyle(color: Colors.black54, fontSize: 12.5)),
-        const SizedBox(height: 6),
-        if (l.substance != null)
-          Padding(
-            padding: const EdgeInsets.only(bottom: 6),
-            child: Text('Marque absente du catalogue. Même substance (${l.substance}), à faire vérifier par le pharmacien :',
-                style: const TextStyle(color: Color(0xFFB26A00), fontSize: 12.5)),
-          )
-        else if (l.dosageAVerifier && l.choix == null)
-          const Padding(
-            padding: EdgeInsets.only(bottom: 6),
-            child: Text('Le dosage lu n\'est pas au catalogue. Choisis seulement si un produit correspond à ton ordonnance :',
-                style: TextStyle(color: Color(0xFFB26A00), fontSize: 12.5)),
-          ),
-        if (l.correspondances.isEmpty)
-          const Text('Non trouvé dans le catalogue. Tu pourras créer une alerte « Prévenez-moi ».',
-              style: TextStyle(color: Color(0xFFB26A00), fontSize: 12.5))
-        else
-          Wrap(spacing: 8, runSpacing: 4, children: [
-            for (final c in l.correspondances)
-              ChoiceChip(
-                label: Text(c.libelle),
-                selected: l.choix == c,
-                showCheckmark: false,
-                selectedColor: authBleu,
-                backgroundColor: Colors.white,
-                labelStyle: TextStyle(color: l.choix == c ? Colors.white : const Color(0xFF14224D), fontWeight: FontWeight.w600, fontSize: 13),
-                side: BorderSide.none,
-                shape: const StadiumBorder(),
-                onSelected: (_) => setState(() => l.choix = c),
-              ),
-          ]),
-        if (l.surOrdonnance)
-          const Padding(
-            padding: EdgeInsets.only(top: 6),
-            child: Text('Sur ordonnance : l\'original sera exigé au retrait.',
-                style: TextStyle(color: Color(0xFFB3261E), fontSize: 12.5, fontWeight: FontWeight.w600)),
-          ),
-      ]),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Refuser')),
+          FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('J’accepte')),
+        ],
+      )),
     );
+    if (oui != true) return false;
+    await _agent.donnerConsentement();
+    return true;
   }
+
+  // ---------- Affichage ----------
+
+  bool get _recherchable => _lignes.any((l) => l.choix != null);
 
   @override
   Widget build(BuildContext context) {
-    final r = widget.resultat;
-    return ConstrainedBox(
-      constraints: BoxConstraints(maxHeight: MediaQuery.of(context).size.height * 0.88),
-      child: Container(
-        padding: EdgeInsets.fromLTRB(20, 14, 20, 20 + MediaQuery.of(context).viewInsets.bottom),
-        decoration: const BoxDecoration(color: Colors.white, borderRadius: BorderRadius.vertical(top: Radius.circular(28))),
-        child: SafeArea(
-          top: false,
-          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Center(child: Container(width: 44, height: 5, decoration: BoxDecoration(color: Colors.black12, borderRadius: BorderRadius.circular(3)))),
-            const SizedBox(height: 14),
-            const Text('Médicaments reconnus', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800)),
-            const SizedBox(height: 4),
-            Text(
-              r.avertissement ?? 'Vérifie la liste avant la recherche.',
-              style: const TextStyle(color: Colors.black54, fontSize: 13),
-            ),
-            const SizedBox(height: 12),
-            Flexible(
-              child: SingleChildScrollView(
-                child: Column(children: [
-                  if (_lignes.isEmpty)
-                    const Padding(padding: EdgeInsets.symmetric(vertical: 12), child: Text('Aucun médicament. Ajoute-les ci-dessous.')),
-                  for (var i = 0; i < _lignes.length; i++) _carte(i),
-                ]),
-              ),
-            ),
-            const SizedBox(height: 6),
-            Row(children: [
-              Expanded(
-                child: TextField(
-                  controller: _ajout,
-                  onSubmitted: (_) => _ajouter(),
-                  decoration: InputDecoration(
-                    hintText: 'Ajouter un médicament',
-                    filled: true,
-                    fillColor: const Color(0xFFF3F6FF),
-                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(18), borderSide: BorderSide.none),
-                  ),
+    final largeur = MediaQuery.sizeOf(context).width;
+    return Theme(
+      data: themeClient(Theme.of(context), largeur: largeur),
+      child: Builder(builder: (context) {
+        final large = largeur >= 940;
+        final resultat = _resultat;
+        final Widget corps;
+        if (large) {
+          corps = Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Expanded(flex: 6, child: _zone(440)),
+            const SizedBox(width: 20),
+            Expanded(flex: 5, child: resultat == null ? const _Conseils() : _panneauResultat(resultat)),
+          ]);
+        } else if (resultat != null) {
+          corps = Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [_rappelPhoto(), const SizedBox(height: 14), _panneauResultat(resultat)]);
+        } else {
+          final h = (MediaQuery.sizeOf(context).height * .42).clamp(230.0, 480.0);
+          corps = Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [_zone(h), const SizedBox(height: 14), const _Conseils()]);
+        }
+        final actions = _actions();
+        // Bandeau blanc seulement quand il touche les deux bords de l'écran
+        final pleine = MediaQuery.sizeOf(context).width <= 620;
+        return Scaffold(
+          backgroundColor: Teintes.fond,
+          body: FondClient(
+            child: SafeArea(
+              child: Center(
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(maxWidth: large ? 1080 : 620),
+                  child: Column(children: [
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(8, 8, 20, 8),
+                      child: Row(children: [
+                        IconButton(tooltip: 'Retour', onPressed: () => Navigator.of(context).maybePop(), icon: const Icon(Icons.arrow_back, color: Teintes.encre)),
+                        const SizedBox(width: 4),
+                        Expanded(
+                          child: Semantics(
+                            header: true,
+                            child: Text('Lire une ordonnance',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: Theme.of(context).textTheme.headlineSmall?.copyWith(fontSize: large ? 28 : 22, height: 1.15, color: Teintes.encre)),
+                          ),
+                        ),
+                      ]),
+                    ),
+                    Expanded(child: SingleChildScrollView(padding: const EdgeInsets.fromLTRB(16, 6, 16, 20), child: corps)),
+                    if (actions != null)
+                      Container(
+                        padding: const EdgeInsets.fromLTRB(16, 12, 16, 14),
+                        decoration: BoxDecoration(
+                          color: pleine ? Colors.white.withValues(alpha: .92) : null,
+                          border: pleine ? const Border(top: BorderSide(color: Teintes.filet)) : null,
+                        ),
+                        child: actions,
+                      ),
+                  ]),
                 ),
               ),
-              const SizedBox(width: 8),
-              IconButton.filled(style: IconButton.styleFrom(backgroundColor: authBleu), onPressed: _ajouter, icon: const Icon(Icons.add)),
-            ]),
-            if (r.restant != null)
-              Padding(
-                padding: const EdgeInsets.only(top: 8),
-                child: Text('${r.restant} analyse(s) restante(s) aujourd\'hui', style: const TextStyle(color: Colors.black45, fontSize: 12)),
-              ),
-            const SizedBox(height: 12),
-            SizedBox(
-              width: double.infinity, height: 52,
-              child: FilledButton.icon(
-                style: FilledButton.styleFrom(backgroundColor: authBleu, shape: const StadiumBorder()),
-                onPressed: _lignes.isEmpty ? null : () => Navigator.pop(context, _lignes),
-                icon: const Icon(Icons.search),
-                label: const Text('Rechercher dans les pharmacies', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
-              ),
             ),
+          ),
+        );
+      }),
+    );
+  }
+
+  /// Boutons du bas : toujours visibles et à portée du pouce.
+  Widget? _actions() {
+    if (_analyse) {
+      return SizedBox(width: double.infinity, child: OutlinedButton(onPressed: _recommencer, child: const Text('Arrêter l’analyse')));
+    }
+    if (_resultat != null) {
+      return SizedBox(
+        width: double.infinity,
+        child: FilledButton.icon(
+          style: FilledButton.styleFrom(minimumSize: const Size(0, 52)),
+          onPressed: _recherchable && widget.onConfirmer != null ? () => widget.onConfirmer!(_lignes) : null,
+          icon: const Icon(Icons.local_pharmacy_outlined, size: 20),
+          label: const Text('Chercher dans les pharmacies'),
+        ),
+      );
+    }
+    if (_photo != null) {
+      return Row(children: [
+        Expanded(child: OutlinedButton(style: OutlinedButton.styleFrom(minimumSize: const Size(0, 52)), onPressed: _recommencer, child: const Text('Changer'))),
+        const SizedBox(width: 12),
+        Expanded(
+          flex: 2,
+          child: FilledButton(style: FilledButton.styleFrom(minimumSize: const Size(0, 52)), onPressed: _analyser, child: Text(_erreur == null ? 'Lire les médicaments' : 'Réessayer')),
+        ),
+      ]);
+    }
+    if (!appareilMobile) return null; // sur ordinateur, le bouton d'import est dans la zone
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      FilledButton.icon(
+        style: FilledButton.styleFrom(minimumSize: const Size(0, 54)),
+        onPressed: () => _choisir(ImageSource.camera),
+        icon: const Icon(Icons.photo_camera_outlined, size: 21),
+        label: const Text('Prendre une photo'),
+      ),
+      const SizedBox(height: 10),
+      OutlinedButton.icon(
+        style: OutlinedButton.styleFrom(minimumSize: const Size(0, 50)),
+        onPressed: () => _choisir(ImageSource.gallery),
+        icon: const Icon(Icons.image_outlined, size: 20),
+        label: const Text('Importer une image'),
+      ),
+    ]);
+  }
+
+  Widget _zone(double hauteur) {
+    final photo = _photo;
+    final Widget contenu;
+    if (photo != null) {
+      contenu = Stack(fit: StackFit.expand, children: [
+        ColoredBox(color: const Color(0xFFDFE8F7), child: InteractiveViewer(maxScale: 5, child: Image.memory(photo, fit: BoxFit.contain, gaplessPlayback: true, semanticLabel: 'Ordonnance choisie'))),
+        if (_analyse) const _EnAnalyse(),
+      ]);
+    } else {
+      contenu = _vide();
+    }
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      if (_erreur != null) ...[_Erreur(_erreur!), const SizedBox(height: 12)],
+      AnimatedContainer(
+        duration: const Duration(milliseconds: 180),
+        height: hauteur,
+        clipBehavior: Clip.antiAlias,
+        decoration: BoxDecoration(
+          color: _survol ? Teintes.glace : Colors.white,
+          borderRadius: BorderRadius.circular(24),
+        ),
+        foregroundDecoration: photo != null || appareilMobile
+            ? BoxDecoration(borderRadius: BorderRadius.circular(24), border: Border.all(color: Teintes.filet))
+            : null,
+        child: photo != null || appareilMobile ? contenu : CustomPaint(foregroundPainter: _Tirets(_survol), child: contenu),
+      ),
+    ]);
+  }
+
+  Widget _vide() => Center(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.all(20),
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            ExcludeSemantics(child: CustomPaint(size: const Size(92, 112), painter: const _Feuille())),
+            const SizedBox(height: 18),
+            Text(
+              appareilMobile ? 'Photographie ton ordonnance' : (_survol ? 'Dépose l’image ici' : 'Importe la photo de ton ordonnance'),
+              textAlign: TextAlign.center,
+              style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700, color: Teintes.encre),
+            ),
+            const SizedBox(height: 6),
+            Text(
+              appareilMobile ? 'Je lis les médicaments, puis je cherche les pharmacies qui les ont.' : 'JPEG ou PNG${depotPossible ? '. Tu peux aussi la glisser ici.' : '.'}',
+              textAlign: TextAlign.center,
+              style: const TextStyle(fontSize: 14, height: 1.4, color: Teintes.encreDouce),
+            ),
+            if (!appareilMobile) ...[
+              const SizedBox(height: 20),
+              FilledButton.icon(onPressed: () => _choisir(ImageSource.gallery), icon: const Icon(Icons.upload_file_outlined, size: 20), label: const Text('Choisir un fichier')),
+            ],
           ]),
         ),
-      ),
+      );
+
+  Widget _panneauResultat(ResultatScan r) => Verre(
+        marge: const EdgeInsets.all(18),
+        child: ListeMedicamentsLus(resultat: r, lignes: _lignes, onChange: () => setState(() {})),
+      );
+
+  Widget _rappelPhoto() => Verre(
+        rayon: 18,
+        marge: const EdgeInsets.all(10),
+        child: Row(children: [
+          ClipRRect(borderRadius: BorderRadius.circular(10), child: Image.memory(_photo!, width: 52, height: 64, fit: BoxFit.cover, excludeFromSemantics: true)),
+          const SizedBox(width: 14),
+          const Expanded(child: Text('Ordonnance lue', style: TextStyle(fontWeight: FontWeight.w700, color: Teintes.encre))),
+          TextButton(onPressed: _recommencer, child: const Text('Recommencer')),
+        ]),
+      );
+}
+
+class _Conseils extends StatelessWidget {
+  const _Conseils();
+
+  @override
+  Widget build(BuildContext context) {
+    Widget ligne(IconData i, String titre, String detail) => Padding(
+          padding: const EdgeInsets.only(bottom: 16),
+          child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Icon(i, size: 21, color: Teintes.cobalt),
+            const SizedBox(width: 14),
+            Expanded(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text(titre, style: const TextStyle(fontSize: 14.5, fontWeight: FontWeight.w700, color: Teintes.encre)),
+                const SizedBox(height: 2),
+                Text(detail, style: const TextStyle(fontSize: 13.5, height: 1.4, color: Teintes.encreDouce)),
+              ]),
+            ),
+          ]),
+        );
+    return Verre(
+      marge: const EdgeInsets.fromLTRB(20, 20, 20, 6),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        ligne(Icons.crop_free, 'Tout le texte dans l’image', 'Pose la feuille à plat, sans ombre ni reflet.'),
+        ligne(Icons.visibility_off_outlined, 'Cache les noms', 'L’image est lue par un service d’intelligence artificielle externe. HealthConnect ne la conserve pas.'),
+        ligne(Icons.fact_check_outlined, 'Tu vérifies avant la recherche', 'Rien n’est réservé sans toi, et l’ordonnance originale reste exigée en pharmacie.'),
+      ]),
     );
   }
 }
 
-// ---------- Dessins ----------
-
-class _CoinsPainter extends CustomPainter {
-  @override
-  void paint(Canvas canvas, Size s) {
-    const l = 42.0, r = 22.0;
-    final glow = Paint()
-      ..color = _cyan
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 7
-      ..strokeCap = StrokeCap.round
-      ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 6);
-    final net = Paint()
-      ..color = _cyan
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 4
-      ..strokeCap = StrokeCap.round;
-    Path coin(double x, double y, double sx, double sy) => Path()
-      ..moveTo(x, y + sy * l)
-      ..lineTo(x, y + sy * r)
-      ..quadraticBezierTo(x, y, x + sx * r, y)
-      ..lineTo(x + sx * l, y);
-    for (final p in [coin(0, 0, 1, 1), coin(s.width, 0, -1, 1), coin(0, s.height, 1, -1), coin(s.width, s.height, -1, -1)]) {
-      canvas.drawPath(p, glow);
-      canvas.drawPath(p, net);
-    }
-  }
+class _Erreur extends StatelessWidget {
+  const _Erreur(this.texte);
+  final String texte;
 
   @override
-  bool shouldRepaint(covariant CustomPainter old) => false;
+  Widget build(BuildContext context) => Semantics(
+        liveRegion: true,
+        child: Container(
+          padding: const EdgeInsets.all(14),
+          decoration: BoxDecoration(color: Teintes.urgenceFond, borderRadius: BorderRadius.circular(16)),
+          child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            const Icon(Icons.error_outline, size: 20, color: Teintes.urgence),
+            const SizedBox(width: 12),
+            Expanded(child: Text(texte, style: const TextStyle(fontSize: 14, height: 1.4, color: Color(0xFF7A1D1D)))),
+          ]),
+        ),
+      );
 }
 
-class _OndesCartePainter extends CustomPainter {
+class _EnAnalyse extends StatelessWidget {
+  const _EnAnalyse();
+
+  @override
+  Widget build(BuildContext context) => ColoredBox(
+        color: const Color(0xD9F3F7FE),
+        child: Center(
+          child: Semantics(
+            liveRegion: true,
+            child: const Column(mainAxisSize: MainAxisSize.min, children: [
+              SizedBox(width: 150, child: LinearProgressIndicator(minHeight: 5, borderRadius: BorderRadius.all(Radius.circular(3)))),
+              SizedBox(height: 18),
+              Text('Lecture de l’ordonnance…', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: Teintes.encre)),
+              SizedBox(height: 4),
+              Text('Cela peut prendre jusqu’à une minute.', style: TextStyle(fontSize: 13.5, color: Teintes.encreDouce)),
+            ]),
+          ),
+        ),
+      );
+}
+
+/// Contour en tirets de la zone d'import.
+class _Tirets extends CustomPainter {
+  const _Tirets(this.actif);
+  final bool actif;
+
   @override
   void paint(Canvas canvas, Size s) {
     final p = Paint()
+      ..color = actif ? Teintes.cobalt : const Color(0xFFA9BCDD)
       ..style = PaintingStyle.stroke
-      ..strokeWidth = 1.6
-      ..color = Colors.white.withOpacity(0.18);
-    for (var k = 0; k < 4; k++) {
-      final y = s.height * (0.25 + 0.17 * k);
-      final path = Path()..moveTo(s.width * 0.3, y + 14);
-      path.cubicTo(s.width * 0.5, y - 26, s.width * 0.7, y + 40, s.width, y - 12);
-      canvas.drawPath(path, p);
+      ..strokeWidth = actif ? 2.5 : 1.6;
+    final contour = Path()..addRRect(RRect.fromRectAndRadius((Offset.zero & s).deflate(1.5), const Radius.circular(23)));
+    for (final m in contour.computeMetrics()) {
+      for (var d = 0.0; d < m.length; d += 13) {
+        canvas.drawPath(m.extractPath(d, d + 7), p);
+      }
     }
   }
 
   @override
-  bool shouldRepaint(covariant CustomPainter old) => false;
+  bool shouldRepaint(_Tirets a) => a.actif != actif;
 }
 
-class _VaguesPainter extends CustomPainter {
+/// Feuille d'ordonnance stylisée.
+class _Feuille extends CustomPainter {
+  const _Feuille();
+
   @override
   void paint(Canvas canvas, Size s) {
-    Path vague(double base, double amp, double phase) {
-      final p = Path()..moveTo(0, s.height);
-      for (double x = 0; x <= s.width; x += 4) {
-        p.lineTo(x, base + amp * math.sin(x / s.width * 6.28 + phase));
-      }
-      return p..lineTo(s.width, s.height)..close();
+    final feuille = RRect.fromRectAndRadius(Offset.zero & s, const Radius.circular(12));
+    canvas
+      ..drawRRect(feuille, Paint()..color = Teintes.glace)
+      ..drawRRect(feuille.deflate(.75), Paint()
+        ..color = const Color(0xFFB9CBEA)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.5);
+    final trait = Paint()
+      ..strokeWidth = 5
+      ..strokeCap = StrokeCap.round;
+    void ligne(double y, double de, double a, Color c) => canvas.drawLine(Offset(s.width * de, s.height * y), Offset(s.width * a, s.height * y), trait..color = c);
+    // Croix d'en-tête, trois prescriptions, signature
+    final croix = Offset(s.width * .24, s.height * .19);
+    trait.color = Teintes.cobalt;
+    canvas
+      ..drawLine(croix.translate(-7, 0), croix.translate(7, 0), trait)
+      ..drawLine(croix.translate(0, -7), croix.translate(0, 7), trait);
+    ligne(.19, .46, .82, const Color(0xFFB9CBEA));
+    for (final (y, fin) in const [(.42, .8), (.57, .66), (.72, .74)]) {
+      canvas.drawCircle(Offset(s.width * .2, s.height * y), 3.5, Paint()..color = Teintes.cobalt);
+      ligne(y, .34, fin, const Color(0xFF8FA9D8));
     }
-
-    canvas.drawPath(vague(s.height * 0.38, 16, 0.5),
-        Paint()..shader = ui.Gradient.linear(Offset.zero, Offset(0, s.height), [const Color(0x661F6BFF), const Color(0x00061440)]));
-    canvas.drawPath(vague(s.height * 0.55, 20, 2.2),
-        Paint()..shader = ui.Gradient.linear(Offset(0, s.height * 0.4), Offset(0, s.height), [const Color(0x992F8CFF), const Color(0x00061440)]));
+    canvas.drawPath(
+      Path()
+        ..moveTo(s.width * .55, s.height * .89)
+        ..quadraticBezierTo(s.width * .62, s.height * .8, s.width * .68, s.height * .88)
+        ..quadraticBezierTo(s.width * .75, s.height * .93, s.width * .84, s.height * .85),
+      Paint()
+        ..color = Teintes.cobalt
+        ..style = PaintingStyle.stroke
+        ..strokeCap = StrokeCap.round
+        ..strokeWidth = 2,
+    );
   }
 
   @override
-  bool shouldRepaint(covariant CustomPainter old) => false;
+  bool shouldRepaint(_Feuille a) => false;
 }

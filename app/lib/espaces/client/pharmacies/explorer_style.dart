@@ -177,6 +177,20 @@ class BadgeService extends StatelessWidget {
   }
 }
 
+/// Tous les établissements affichés ont une identité contrôlée : la base ne renvoie pas les autres.
+class BadgeVerifie extends StatelessWidget {
+  const BadgeVerifie(this.type, {super.key, this.couleur = Palette.bleu});
+  final TypeEtab type;
+  final Color couleur;
+
+  @override
+  Widget build(BuildContext context) => Row(mainAxisSize: MainAxisSize.min, children: [
+        Icon(Icons.verified, size: 18, color: couleur),
+        const SizedBox(width: 6),
+        Flexible(child: Text(type == TypeEtab.pharmacie ? 'Pharmacien vérifié' : 'Identité vérifiée', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: couleur))),
+      ]);
+}
+
 /// Bouton d'action rond ou pilule du bas des fiches.
 class BoutonAction extends StatelessWidget {
   const BoutonAction({super.key, required this.label, required this.icone, required this.onTap, this.plein = false, this.couleur});

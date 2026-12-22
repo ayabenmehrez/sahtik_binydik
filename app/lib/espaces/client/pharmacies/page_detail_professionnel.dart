@@ -1,25 +1,30 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../sante_rendez_vous/page_demande_soin.dart';
+import '../sante_rendez_vous/page_prise_rdv.dart';
 import 'explorer_depot.dart';
 import 'explorer_modeles.dart';
 import 'explorer_style.dart';
 import 'fiche_cadre.dart';
 
 /// Fiche d'un médecin ou d'un infirmier (portrait, présentation, horaires, qualifications / soins).
-/// [onAction] : prise de rendez-vous (médecin) ou demande de soin (infirmier), à brancher.
+/// [onAction] : prise de rendez-vous (médecin) ou demande de soin (infirmier) ; remplaçable.
 class PageDetailProfessionnel extends StatefulWidget {
-  const PageDetailProfessionnel({super.key, required this.etab, this.onAction});
+  const PageDetailProfessionnel({super.key, required this.etab, this.onAction, this.depot});
   final Etablissement etab;
   final VoidCallback? onAction;
+
+  /// Remplacé dans les tests.
+  final ExplorerDepot? depot;
 
   @override
   State<PageDetailProfessionnel> createState() => _PageDetailProfessionnelState();
 }
 
 class _PageDetailProfessionnelState extends State<PageDetailProfessionnel> {
-  final _depot = ExplorerDepot();
-  List<HoraireJour> _horaires = [];
+  late final _depot = widget.depot ?? ExplorerDepot();
   List<Qualification> _quals = [];
+  List<HoraireJour> _horaires = [];
 
   Etablissement get e => widget.etab;
   bool get _medecin => e.type == TypeEtab.medecin;
@@ -32,12 +37,14 @@ class _PageDetailProfessionnelState extends State<PageDetailProfessionnel> {
   }
 
   Future<void> _charger() async {
-    final h = await _depot.horairesTravail(e.id);
-    final q = _medecin ? await _depot.qualifications(e.id) : <Qualification>[];
-    if (mounted) setState(() {
-      _horaires = h;
-      _quals = q;
-    });
+    if (!_medecin) return;
+    final (q, h) = await (_depot.qualifications(e.id), _depot.horairesMedecin(e.id)).wait;
+    if (mounted) {
+      setState(() {
+        _quals = q;
+        _horaires = h;
+      });
+    }
   }
 
   @override
@@ -49,7 +56,7 @@ class _PageDetailProfessionnelState extends State<PageDetailProfessionnel> {
       couleur: fonce,
       action: _medecin ? 'Prendre rendez-vous' : 'Demander une visite',
       onAction: widget.onAction ??
-          () => ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(_medecin ? 'La prise de rendez-vous arrive bientôt.' : 'La demande de soin à domicile arrive bientôt.'))),
+          () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => _medecin ? PagePriseRdv(medecin: e) : PageDemandeSoin(infirmierId: e.id))),
       identite: Container(
         width: double.infinity,
         padding: const EdgeInsets.all(24),
@@ -67,10 +74,12 @@ class _PageDetailProfessionnelState extends State<PageDetailProfessionnel> {
           const SizedBox(height: 14),
           Text(e.nom, textAlign: TextAlign.center, style: const TextStyle(fontSize: 25, fontWeight: FontWeight.w900, color: Colors.white)),
           Text(_medecin ? (e.sousTitre ?? 'Médecin') : 'Soins infirmiers à domicile', style: const TextStyle(color: Colors.white70, fontSize: 15)),
+          const SizedBox(height: 8),
+          BadgeVerifie(e.type, couleur: Colors.white),
           const SizedBox(height: 14),
           Wrap(spacing: 8, runSpacing: 8, alignment: WrapAlignment.center, children: [
             for (final t in [
-              e.dispoMaintenant ? 'Disponible maintenant' : 'Indisponible',
+              e.libelleDispo,
               if (e.cnam) 'CNAM',
               if (e.tpe) 'TPE',
               if (_medecin && e.pmr) 'Accès PMR',
@@ -120,7 +129,14 @@ class _PageDetailProfessionnelState extends State<PageDetailProfessionnel> {
             if (!_medecin && e.modeDeplacement != null) Text('Déplacement : ${e.modeDeplacement}', style: const TextStyle(color: Palette.doux)),
           ]),
         ),
-        Bloc(_medecin ? 'Horaires de consultation' : 'Disponibilités', SemaineRythme(_horaires, _c)),
+        if (_horaires.isNotEmpty) Bloc('Horaires de la semaine', SemaineRythme(_horaires, fonce)),
+        Bloc(
+          'Disponibilités',
+          Text(
+            _medecin ? 'Les créneaux libres s’affichent dans « Prendre rendez-vous ».' : 'Indiquez votre créneau dans la demande : l’infirmier accepte ou propose un autre horaire.',
+            style: const TextStyle(height: 1.5, color: Palette.texte),
+          ),
+        ),
         if (_quals.isNotEmpty)
           Bloc(
             'Parcours',

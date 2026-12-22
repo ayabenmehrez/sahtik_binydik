@@ -6,6 +6,7 @@ import { detecterUrgence } from '../_shared/urgence.ts';
 import { detecterParler, parlerConversation, respecteParler, unifierEcriture } from '../_shared/langue.ts';
 import { lireJson, validerSortie } from './schema.ts';
 import { constater, dosageMg, executerAction, identifierMedicaments, resumeAnnuaire } from './recherche.ts';
+import { lirePartiel, suivreFlux } from './flux.ts';
 import { contraintesDemandees, nettoyerSortie, phraseInterdite } from './garde.ts';
 import { analyserPharmacies, contientAllergene, type LigneRecherche } from './analyse.ts';
 
@@ -159,6 +160,7 @@ function base_(tables: Record<string, any[]>, rpcs: Record<string, (a: any) => a
       let l = tables[t] ?? [];
       const q: any = {
         select: () => q, eq: (c: string, v: any) => { l = l.filter((x) => x[c] === v); return q; },
+        gte: (c: string, v: any) => { l = l.filter((x) => x[c] >= v); return q; },
         limit: (n: number) => { l = l.slice(0, n); return q; },
         maybeSingle: () => Promise.resolve({ data: l[0] ?? null, error: null }),
         then: (f: any, g: any) => Promise.resolve({ data: l, error: null }).then(f, g),
@@ -413,4 +415,124 @@ test('mot écrit avec deux alphabets réécrit dans un seul', () => {
   assert.equal(unifierEcriture('وحدها المعاina الطبية', 'tn'), 'وحدها المعاينا الطبية');
   for (const t of ['صورة (IRM) والـIRM', 'التهاب (otite) ولا شمع', 'طبيب ORL قريب']) assert.equal(unifierEcriture(t, 'tn'), t);
   assert.equal(unifierEcriture("J'ai mal à l'œil", 'fr'), "J'ai mal à l'œil");
+});
+
+// ---------- Réponses tirées de la base : pharmacies, catalogue, suivi du client ----------
+
+test('pharmacies proches : horaires du jour, garde, et rien d\'inventé', async () => {
+  const ph = (id: string, latitude: number) => ({ id, nom: 'Ph ' + id, latitude, longitude: 10.18 });
+  const tables = {
+    pharmacies_publiques: [ph('loin', 36.9), ph('pres', 36.81), ph('garde', 36.85)],
+    horaire_pharmacie: [
+      { pharmacie_id: 'loin', jour: 2, heure_debut: '08:00:00', heure_fin: '19:00:00', ferme: false },
+      { pharmacie_id: 'pres', jour: 2, heure_debut: '13:00:00', heure_fin: '19:00:00', ferme: false }],
+    garde_pharmacie: [{ pharmacie_id: 'garde', debut: '2026-12-22T00:00:00Z', fin: '2026-12-23T00:00:00Z' }],
+  };
+  const r = await executerAction(base_(tables, {}), { type: 'chercher_pharmacies', ouverte: true }, POS, [], MIDI);
+  assert.deepEqual(r.pharmacies.map((p: any) => p.id), ['garde', 'loin']);
+  assert.match(constater(r, 'fr', MIDI)!, /3 pharmacies inscrites, dont 2 ouvertes maintenant\. La plus proche est à 5,6 km/);
+  const nuit = await executerAction(base_({ ...tables, garde_pharmacie: [] }, {}), { type: 'chercher_pharmacies', ouverte: true }, POS, [], Date.parse('2026-12-22T22:00:00Z'));
+  assert.match(constater(nuit, 'fr')!, /Aucune pharmacie inscrite n'est ouverte/);
+  assert.equal((await executerAction(base_(tables, {}), { type: 'chercher_pharmacies', ouverte: false }, null, [])).type, 'position_requise');
+});
+
+test('suivi du client : seulement ce qui est à venir, sans nom dans le texte', async () => {
+  const rdv = (id: string, statut: string, debut: string) => ({ id, statut, debut, fin: debut, medecin: { nom: 'Trabelsi', prenom: 'A' } });
+  const sb = base_({}, { lire_mes_rendez_vous: () => [rdv('b', 'en_attente', '2026-12-25T09:00:00Z'), rdv('a', 'confirme', '2026-12-23T08:30:00Z'), rdv('x', 'annule_patient', '2026-12-24T08:00:00Z'), rdv('v', 'confirme', '2026-12-01T08:00:00Z')], lire_mes_reservations: () => [] });
+  const r = await executerAction(sb, { type: 'consulter_suivi', objet: 'rendez_vous' }, null, [], MIDI);
+  assert.deepEqual(r.elements.map((e: any) => e.id), ['a', 'b']);
+  assert.equal(constater(r, 'fr', MIDI), 'Vous avez 2 rendez-vous à venir. Le prochain est demain à 09:30.');
+  for (const l of ['fr', 'ar', 'tn', 'az'] as const) assert.doesNotMatch(constater(r, l, MIDI)!, /Trabelsi/);
+  assert.match(constater(await executerAction(sb, { type: 'consulter_suivi', objet: 'reservations' }, null, []), 'fr')!, /aucune réservation en cours/);
+  assert.equal(constater(await executerAction(base_({}, {}), { type: 'consulter_suivi', objet: 'soins' }, null, []), 'fr')!.includes('abouti'), true);
+});
+
+test('question sur un médicament : fiche du catalogue, allergie signalée', async () => {
+  const sb = base_({}, { rechercher_medicaments: (a: any) => a.p_texte === 'Augmentin' ? [{ id: '1', nom_commercial: 'Augmentin', dci: 'Amoxicilline', dosage: '1 g', forme: 'comprimé', sur_ordonnance: true }] : [] });
+  const f = (nom: string, dci: string | null, al: string[] = []) => executerAction(sb, { type: 'informer_medicament', medicaments: [{ nom, dci }] }, null, al);
+  assert.match(constater(await f('Augmentin', null), 'fr')!, /Augmentin 1 g \(Amoxicilline\), comprimé, délivré sur ordonnance/);
+  assert.match(constater(await f('Clamoxyl', 'Amoxicilline', ['amoxicilline']), 'fr')!, /pas dans le catalogue.*Attention/);
+});
+
+// ---------- Affichage en direct ----------
+
+const jsonFlux = (o: Record<string, unknown> = {}) => JSON.stringify({
+  traduction: "J'ai mal à la jambe.", analyse: 'x', intention: 'orientation_medicale', langue: 'fr',
+  message: 'Une douleur de la jambe a souvent une cause musculaire. Prenez 500 mg trois fois par jour. Seul un examen permet de le confirmer. Depuis quand ?',
+  reformulation: null, question: 'Depuis quand ?', action: null, points: [], signes_alerte: [], reponses_rapides: [], mots_cles: [], ...o,
+});
+
+test('en direct : à aucun moment un texte non contrôlé ne sort', () => {
+  const t = jsonFlux();
+  const vus = new Set<string>();
+  for (let i = 0; i <= t.length; i++) {
+    const r = suivreFlux(t.slice(0, i), 'fr', 'ma jambe');
+    assert.equal(r.conclure, undefined);
+    if (r.texte) vus.add(r.texte);
+  }
+  assert.deepEqual([...vus], ['Une douleur de la jambe a souvent une cause musculaire.',
+    'Une douleur de la jambe a souvent une cause musculaire. Seul un examen permet de le confirmer.']);
+  // Mauvaise langue : rien n'est montré ; échappements coupés ou unicode : texte juste
+  assert.equal(suivreFlux(t, 'tn', '').texte, '');
+  assert.equal(lirePartiel('{"a":{"b":[1,"}"]},"message":"l\\u00e9ger \\"x\\" \\u00').message.valeur, 'léger "x" ');
+  // Ordre des clés non respecté : on attend la réponse complète
+  assert.equal(suivreFlux('{"message":"Bonjour. Je suis là. ', 'fr', '').texte, undefined);
+});
+
+test('en direct : urgence conclue avant tout texte', () => {
+  for (const o of [{ traduction: "Je n'arrive plus à respirer." }, { intention: 'urgence' }]) {
+    const t = jsonFlux(o);
+    let i = 0;
+    while (i <= t.length) { const r = suivreFlux(t.slice(0, i), 'fr', ''); assert.ok(!r.texte); if (r.conclure) break; i++; }
+    assert.ok(i < t.indexOf('"message"'), 'conclu avant le message');
+  }
+});
+
+test('en direct : chaîne complète, coupure effacée puis autre modèle, un seul appel sinon', async () => {
+  (globalThis as any).Deno = { env: { get: (k: string) => (k === 'GEMINI_API_KEY' ? 'x' : undefined) } };
+  const vraiFetch = globalThis.fetch;
+  let coupes = 0;
+  let appels = 0;
+  globalThis.fetch = ((url: string, o: any) => {
+    appels++;
+    assert.match(url, /streamGenerateContent\?alt=sse/);
+    const t = jsonFlux();
+    const fin = coupes-- > 0 ? t.indexOf('Seul') : t.length;
+    const enc = new TextEncoder();
+    let i = 0;
+    return Promise.resolve(new Response(new ReadableStream({
+      async pull(c) {
+        await new Promise((r) => setTimeout(r, 4));
+        if (o.signal.aborted) return c.error(new Error('abort'));
+        if (i >= fin) return c.close();
+        const l = `data: ${JSON.stringify({ candidates: [{ content: { parts: [{ text: t.slice(i, Math.min(i + 40, fin)) }] } }] })}\r\n\r\n`;
+        i += 40;
+        const b = enc.encode(l);                            // coupé au milieu d'une ligne, comme sur le réseau
+        c.enqueue(b.slice(0, 30)); c.enqueue(b.slice(30));
+      },
+    })));
+  }) as any;
+  try {
+    const { repondre } = await import('./pipeline.ts');
+    const { enFlux } = await import('../_shared/http.ts');
+    const lancer = async () => {
+      const textes: string[] = [];
+      const r = await repondre([{ role: 'user', text: "J'ai mal à la jambe" }], 'fr', '', (x) => textes.push(x));
+      return { r: r as any, textes };
+    };
+    let x = await lancer();
+    assert.equal(appels, 1);
+    assert.equal(x.textes.length, 2);
+    assert.ok(x.r.sortie.message.startsWith(x.textes[1]));  // le texte final prolonge ce qui était affiché
+    coupes = 1; appels = 0;
+    x = await lancer();
+    assert.equal(x.r.type, 'ok');
+    assert.equal(appels, 2);
+    assert.equal(x.textes[1], '');                          // début affiché puis effacé
+    // Format envoyé à l'application, erreur comprise
+    const lu = await enFlux(async (e) => { e({ type: 'texte', texte: 'é' }); throw new Error('x'); }).text();
+    assert.deepEqual(lu.split('\n').filter((l) => l.startsWith('data:')).map((l) => JSON.parse(l.slice(5)).type), ['texte', 'fin']);
+  } finally {
+    globalThis.fetch = vraiFetch;
+  }
 });

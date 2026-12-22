@@ -27,8 +27,12 @@ export function phraseInterdite(p: string, texteClient = ''): boolean {
   return (DOSE.test(p) && FREQUENCE.test(p)) || PRIX.test(p) || NOM.test(p);
 }
 
+export function decouperPhrases(t: string): string[] {
+  return t.match(/[^.!?؟\n]+(?:[.!?؟](?=\d)[^.!?؟\n]*)*[.!?؟\n]*\s*/gu) ?? [t];
+}
+
 function filtrerTexte(t: string, client: string): string {
-  return (t.match(/[^.!?؟\n]+(?:[.!?؟](?=\d)[^.!?؟\n]*)*[.!?؟\n]*\s*/gu) ?? [t]).filter((p) => !phraseInterdite(p, client)).join('').trim();
+  return decouperPhrases(t).filter((p) => !phraseInterdite(p, client)).join('').trim();
 }
 
 const REMPLACEMENT: Record<Parler, string> = {

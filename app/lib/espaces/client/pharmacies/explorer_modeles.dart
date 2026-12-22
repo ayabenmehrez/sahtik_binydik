@@ -52,6 +52,9 @@ class Etablissement {
     this.ouvert = false,
     this.ouvertJusqua,
     this.dispoMaintenant = false,
+    this.dispoConnue = true,
+    this.surCarte = true,
+    this.distanceKm,
     this.zoneRayonKm,
     this.modeDeplacement,
     this.dureeConsultationMin,
@@ -67,13 +70,27 @@ class Etablissement {
   final String? photoUrl; // pharmacie : pas de colonne photo dans la base pour l'instant
   final String? presentation;
   final double lat, lng;
-  final bool cnam, tpe, pmr, sansRdv, deGarde, ouvert, dispoMaintenant;
+  final bool cnam, tpe, pmr, sansRdv, deGarde, ouvert;
+  bool dispoMaintenant;
+
+  /// false : la base ne dit pas si le professionnel est disponible (ne pas afficher « indisponible »).
+  bool dispoConnue;
+
+  /// false : position non communiquée (infirmiers, dont la base ne donne que la distance) : liste seulement.
+  final bool surCarte;
   final String? ouvertJusqua; // ex. « 22:00 »
   final int? zoneRayonKm; // infirmier
   final String? modeDeplacement; // infirmier
   final int? dureeConsultationMin; // médecin
   final List<SoinPropose> soins; // infirmier
   double? distanceKm;
+
+  /// Libellé honnête de la disponibilité (inconnue ≠ indisponible).
+  String get libelleDispo => dispoMaintenant
+      ? 'Disponible maintenant'
+      : dispoConnue
+          ? (type == TypeEtab.infirmier ? 'Pas disponible maintenant' : 'Pas de créneau dans les 2 h')
+          : 'Disponibilité à confirmer';
 }
 
 double distanceEntre(double lat1, double lng1, double lat2, double lng2) {
@@ -85,9 +102,20 @@ double distanceEntre(double lat1, double lng1, double lat2, double lng2) {
   return 2 * r * math.asin(math.sqrt(a));
 }
 
+/// Minuscules sans accents, pour comparer une recherche (« béja » = « Beja »).
+String sansAccents(String t) {
+  const avec = 'àâäáãéèêëíìîïóòôöõúùûüçñ', sans = 'aaaaaeeeeiiiiooooouuuucn';
+  final b = StringBuffer();
+  for (final c in t.toLowerCase().split('')) {
+    final i = avec.indexOf(c);
+    b.write(i < 0 ? c : sans[i]);
+  }
+  return b.toString();
+}
+
 String formatDistance(double? km) {
   if (km == null) return '';
-  return km < 1 ? '${(km * 1000).round()} m' : '${km.toStringAsFixed(1)} km';
+  return km < 1 ? '${(km * 1000).round()} m' : '${km.toStringAsFixed(1).replaceAll('.', ',')} km';
 }
 
 const joursLibelles = ['Lundi', 'Mardi', 'Mercredi', 'Jeudi', 'Vendredi', 'Samedi', 'Dimanche'];
@@ -122,6 +150,81 @@ int _minutes(String t) {
   return (ouvert: false, jusqua: null);
 }
 
+String _nomComplet(Map<String, dynamic> m) => [m['prenom'], m['nom']].where((x) => x != null && '$x'.trim().isNotEmpty).join(' ');
+
+String? _texte(dynamic v) => v == null || '$v'.trim().isEmpty ? null : '$v'.trim();
+
+/// Ligne de la vue `pharmacies_publiques`.
+Etablissement pharmacieDepuis(Map<String, dynamic> p, List<HoraireJour> horaires, List<PeriodeGarde> gardes) {
+  final etat = etatOuverture(horaires, gardes);
+  final maintenant = DateTime.now();
+  return Etablissement(
+    id: '${p['id']}',
+    type: TypeEtab.pharmacie,
+    nom: _texte(p['nom']) ?? 'Pharmacie',
+    lat: (p['latitude'] as num).toDouble(),
+    lng: (p['longitude'] as num).toDouble(),
+    adresse: _texte(p['adresse']),
+    telephone: _texte(p['telephone']),
+    cnam: p['conventionnee_cnam'] == true,
+    tpe: p['accepte_tpe'] == true,
+    pmr: p['acces_pmr'] == true,
+    deGarde: gardes.any((g) => !maintenant.isBefore(g.debut) && maintenant.isBefore(g.fin)),
+    ouvert: etat.ouvert,
+    ouvertJusqua: etat.jusqua,
+    dispoMaintenant: etat.ouvert,
+  );
+}
+
+/// Ligne de la vue `annuaire_medecins`.
+Etablissement medecinDepuis(Map<String, dynamic> m, String? avatar) {
+  final lat = (m['latitude'] as num?)?.toDouble(), lng = (m['longitude'] as num?)?.toDouble();
+  final nom = _nomComplet(m);
+  return Etablissement(
+    id: '${m['id']}',
+    type: TypeEtab.medecin,
+    nom: nom.isEmpty ? 'Médecin' : 'Dr $nom',
+    sousTitre: _texte(m['specialite']),
+    lat: lat ?? 0,
+    lng: lng ?? 0,
+    surCarte: lat != null && lng != null,
+    adresse: _texte(m['adresse']),
+    telephone: _texte(m['telephone']),
+    whatsapp: _texte(m['whatsapp']),
+    avatarUrl: avatar,
+    presentation: _texte(m['presentation']),
+    dureeConsultationMin: (m['duree_consultation_min'] as num?)?.toInt(),
+    cnam: m['conventionne_cnam'] == true,
+    tpe: m['accepte_tpe'] == true,
+    pmr: m['acces_pmr'] == true,
+    sansRdv: m['accepte_sans_rendez_vous'] == true,
+    dispoConnue: false,
+  );
+}
+
+/// Ligne de la fonction `annuaire_infirmiers` : distance seulement, jamais la position (vie privée).
+Etablissement infirmierDepuis(Map<String, dynamic> i, String? avatar, double lat, double lng, List<SoinPropose> soins) {
+  final nom = _nomComplet(i);
+  return Etablissement(
+    id: '${i['id']}',
+    type: TypeEtab.infirmier,
+    nom: nom.isEmpty ? 'Infirmier' : nom,
+    lat: lat,
+    lng: lng,
+    surCarte: false,
+    distanceKm: (i['distance_km'] as num?)?.toDouble(),
+    telephone: _texte(i['telephone']),
+    whatsapp: _texte(i['whatsapp']),
+    avatarUrl: avatar,
+    presentation: _texte(i['presentation']),
+    zoneRayonKm: (i['zone_rayon_km'] as num?)?.toInt(),
+    soins: soins,
+    cnam: i['conventionne_cnam'] == true,
+    tpe: i['accepte_tpe'] == true,
+    dispoConnue: false,
+  );
+}
+
 /// Filtres du cahier §4.2.
 class ExplorerFiltres {
   bool proximite = false; // à moins de 5 km
@@ -145,7 +248,7 @@ class ExplorerFiltres {
     ..specialite = specialite;
 
   bool accepte(Etablissement e) {
-    if (proximite && (e.distanceKm ?? 0) > 5) return false;
+    if (proximite && (e.distanceKm == null || e.distanceKm! > 5)) return false;
     if (deGarde && !e.deGarde) return false;
     if (dispoMaintenant && !e.dispoMaintenant) return false;
     if (cnam && !e.cnam) return false;
@@ -155,6 +258,12 @@ class ExplorerFiltres {
     if (specialite != null && e.sousTitre != specialite) return false;
     return true;
   }
+}
+
+/// Gouvernorat nommé dans une adresse (« Béja centre », « Rue X, Sousse »), ou null.
+String? gouvernoratDans(String texte) {
+  final t = ' ${sansAccents(texte).replaceAll(RegExp('[^a-z]+'), ' ')} ';
+  return gouvernorats.keys.where((g) => t.contains(' ${sansAccents(g)} ')).firstOrNull;
 }
 
 /// Gouvernorats (repli du cahier §13 pour le choix de ville).

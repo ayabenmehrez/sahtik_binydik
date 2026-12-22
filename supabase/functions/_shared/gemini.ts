@@ -8,20 +8,24 @@ const MODELE = MODELES_GEMINI[0];
 // deno-lint-ignore no-explicit-any
 export async function appelerGemini(
   corps: Record<string, unknown>, modele: string = MODELE, delaiMs = 25_000, arret?: AbortSignal,
+  surTexte?: (cumul: string) => void,                       // réponse lue au fil de l'écriture (toujours UN seul appel)
 ): Promise<{ ok: boolean; data?: any; statut: number; attendreMs?: number }> {
   const cle = Deno.env.get('GEMINI_API_KEY');
   if (!cle) {
     console.error('GEMINI_API_KEY manquante');
     return { ok: false, statut: 500 };
   }
+  // En direct, le délai repart à chaque morceau reçu : une réponse longue n'est pas coupée
+  const coupure = new AbortController();
+  let minuterie = setTimeout(() => coupure.abort(new DOMException('délai', 'TimeoutError')), delaiMs);
   try {
     const reponse = await fetch(
-      `https://generativelanguage.googleapis.com/v1beta/models/${modele}:generateContent`,
+      `https://generativelanguage.googleapis.com/v1beta/models/${modele}:${surTexte ? 'streamGenerateContent?alt=sse' : 'generateContent'}`,
       {
         method: 'POST',
         headers: { 'x-goog-api-key': cle, 'Content-Type': 'application/json' },
         body: JSON.stringify(corps),
-        signal: arret ? AbortSignal.any([arret, AbortSignal.timeout(delaiMs)]) : AbortSignal.timeout(delaiMs),
+        signal: arret ? AbortSignal.any([arret, coupure.signal]) : coupure.signal,
       },
     );
     if (!reponse.ok) {
@@ -35,10 +39,42 @@ export async function appelerGemini(
       console.error('gemini', modele, reponse.status, limite);     // jamais le contenu : données de santé
       return { ok: false, statut: reponse.status, attendreMs };
     }
-    return { ok: true, data: await reponse.json(), statut: 200 };
+    if (!surTexte) return { ok: true, data: await reponse.json(), statut: 200 };
+    let cumul = '';
+    for await (const d of lireSse(reponse)) {
+      clearTimeout(minuterie);
+      minuterie = setTimeout(() => coupure.abort(new DOMException('délai', 'TimeoutError')), 10_000);
+      // deno-lint-ignore no-explicit-any
+      const morceau = (d as any)?.candidates?.[0]?.content?.parts?.filter((p: any) => typeof p.text === 'string' && !p.thought)
+        // deno-lint-ignore no-explicit-any
+        .map((p: any) => p.text).join('') ?? '';
+      if (!morceau) continue;
+      cumul += morceau;
+      surTexte(cumul);
+    }
+    return { ok: true, data: { candidates: [{ content: { parts: [{ text: cumul }] } }] }, statut: 200 };
   } catch (e) {
     if (arret?.aborted) return { ok: false, statut: -1 };           // une autre réponse est déjà arrivée
     console.error('gemini réseau', modele, (e as Error).name);
     return { ok: false, statut: 0 };
+  } finally {
+    clearTimeout(minuterie);
+  }
+}
+
+// Événements « data: {...} » d'une réponse text/event-stream
+async function* lireSse(reponse: Response): AsyncGenerator<unknown> {
+  const lecteur = reponse.body!.pipeThrough(new TextDecoderStream()).getReader();
+  let tampon = '';
+  while (true) {
+    const { value, done } = await lecteur.read();
+    tampon += done ? '\n' : value;
+    const lignes = tampon.split(/\r?\n/);
+    tampon = lignes.pop() ?? '';
+    for (const l of lignes) {
+      if (!l.startsWith('data:')) continue;
+      try { yield JSON.parse(l.slice(5)); } catch { /* ligne incomplète ou signal de fin */ }
+    }
+    if (done) return;
   }
 }

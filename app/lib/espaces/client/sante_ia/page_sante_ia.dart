@@ -1,7 +1,8 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 
-import '../authentification/composants_auth.dart' show authBleu, authBleuFonce, authBleuVif, authOrange;
+import '../authentification/composants_auth.dart' show authBleu, authBleuFonce, authBleuVif;
+import '../pharmacies/explorer_modeles.dart' show gouvernorats;
 import 'agent_service.dart';
 import 'page_scanner.dart';
 import 'scan_ordonnance_service.dart';
@@ -25,6 +26,8 @@ class PageSanteIa extends StatefulWidget {
     this.onDemanderSoin,
     this.onReserver,
     this.onRechercheDirecte,
+    this.prenom,
+    this.actionEntete,
   });
 
   /// Remplacé dans les tests.
@@ -42,6 +45,12 @@ class PageSanteIa extends StatefulWidget {
   /// Ouvre la recherche de l'application (onglet Explorer) quand l'assistant est saturé.
   final VoidCallback? onRechercheDirecte;
 
+  /// Prénom affiché dans l'accueil de l'assistant (jamais envoyé au modèle).
+  final String? prenom;
+
+  /// Bouton ajouté à l'en-tête par l'écran qui contient l'assistant (plein écran).
+  final Widget Function(double largeur)? actionEntete;
+
   @override
   State<PageSanteIa> createState() => PageSanteIaState();
 }
@@ -52,9 +61,19 @@ class PageSanteIaState extends State<PageSanteIa> {
   final _memoire = MemoireAgent();
   final _saisie = TextEditingController();
   final _defilement = ScrollController();
+  final _focusSaisie = FocusNode();
   final List<MessageChat> _messages = [];
 
   bool _enCours = false;
+
+  /// Réponse en train d'arriver : texte déjà contrôlé par le serveur, puis recherche dans la base.
+  String _partiel = '';
+  bool _recherche = false;
+
+  void _effacerPartiel() {
+    _partiel = '';
+    _recherche = false;
+  }
 
   /// Change à chaque nouvelle demande, urgence ou conversation : une réponse devenue inutile est ignorée.
   int _demande = 0;
@@ -74,8 +93,14 @@ class PageSanteIaState extends State<PageSanteIa> {
   void dispose() {
     _saisie.dispose();
     _defilement.dispose();
+    _focusSaisie.dispose();
     super.dispose();
   }
+
+  /// Appelé par la barre « Demander à Sa7tik » de l'accueil.
+  void focaliser() => WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _focusSaisie.requestFocus();
+      });
 
   // ---------- Envoi ----------
 
@@ -93,6 +118,7 @@ class PageSanteIaState extends State<PageSanteIa> {
     if (u.urgence) {
       _demande++;
       _enCours = false;
+      _effacerPartiel();
       final parler = parlerConversation(_messages.where((m) => m.deClient).map((m) => m.texte));
       setState(() => _messages.add(MessageChat.agent(ReponseAgent(
             code: 'ok',
@@ -106,7 +132,10 @@ class PageSanteIaState extends State<PageSanteIa> {
     }
 
     final demande = ++_demande;
-    setState(() => _enCours = true);
+    setState(() {
+      _enCours = true;
+      _effacerPartiel();
+    });
     try {
       if (!await _verifierConsentement()) {
         if (!mounted || demande != _demande) return;
@@ -118,12 +147,24 @@ class PageSanteIaState extends State<PageSanteIa> {
         return;
       }
       if (demande != _demande) return;
-      final r = await _service.envoyer(_messages.where((m) => !_horsHistorique(m)).toList());
+      final r = await _service.envoyer(
+        _messages.where((m) => !_horsHistorique(m)).toList(),
+        surTexte: (t) {
+          if (!mounted || demande != _demande) return;
+          setState(() => _partiel = t);
+          _defiler(suivre: true);
+        },
+        surRecherche: () {
+          if (mounted && demande == _demande) setState(() => _recherche = true);
+        },
+      );
       if (!mounted || demande != _demande) return;
       setState(() {
         question.echec = r.modeDegrade;
-        _messages.add(MessageChat.agent(r));
+        _messages.add(MessageChat.agent(r)..revele = _partiel.isNotEmpty || r.code != 'ok' || r.urgence || MediaQuery.disableAnimationsOf(context));
         if (r.restant != null) _restant = r.restant;
+        _enCours = false;
+        _effacerPartiel();
       });
       if (r.motsCles.isNotEmpty) {
         await _memoire.ajouterMotsCles(r.motsCles);
@@ -139,7 +180,10 @@ class PageSanteIaState extends State<PageSanteIa> {
       }
     } finally {
       if (mounted && demande == _demande) {
-        setState(() => _enCours = false);
+        setState(() {
+          _enCours = false;
+          _effacerPartiel();
+        });
         _defiler();
       }
     }
@@ -157,6 +201,7 @@ class PageSanteIaState extends State<PageSanteIa> {
   void _nouvelleConversation() => setState(() {
         _demande++;
         _enCours = false;
+        _effacerPartiel();
         _messages.clear();
       });
 
@@ -165,7 +210,9 @@ class PageSanteIaState extends State<PageSanteIa> {
   bool _horsHistorique(MessageChat m) =>
       m.echec || m.reponse?.code == 'erreur' || m.reponse?.modeDegrade == true || m.reponse?.resultats?['type'] == 'pharmacies';
 
-  void _defiler() {
+  /// [suivre] : texte en direct ; on ne ramène pas en bas un client remonté relire plus haut.
+  void _defiler({bool suivre = false}) {
+    if (suivre && _defilement.hasClients && _defilement.position.extentAfter > 160) return;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (_defilement.hasClients) {
         _defilement.animateTo(_defilement.position.maxScrollExtent,
@@ -230,6 +277,12 @@ class PageSanteIaState extends State<PageSanteIa> {
             resultats: d,
           ))));
     } on AgentException catch (e) {
+      if (!mounted || demande != _demande) return;
+      // Position inconnue : le client choisit une ville et la recherche repart
+      if (e.code == 'position_requise' && _service.centreChoisi == null && await _choisirVille()) {
+        if (mounted && demande == _demande) await _chercherPharmacies(source, liste);
+        return;
+      }
       if (mounted && demande == _demande) {
         setState(() {
           source.traite = false;
@@ -242,6 +295,23 @@ class PageSanteIaState extends State<PageSanteIa> {
         _defiler();
       }
     }
+  }
+
+  Future<bool> _choisirVille() async {
+    final nom = await showDialog<String>(
+      context: context,
+      builder: (ctx) => SimpleDialog(
+        title: const Text('Autour de quelle ville ?'),
+        children: [
+          for (final v in gouvernorats.keys) SimpleDialogOption(padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 13), onPressed: () => Navigator.pop(ctx, v), child: Text(v)),
+        ],
+      ),
+    );
+    final c = gouvernorats[nom];
+    if (c == null) return false;
+    _service.centreChoisi = (lat: c[0], lon: c[1]);
+    _info('Recherche à 10 km autour de $nom.');
+    return true;
   }
 
   void _ouvrirScanner() {
@@ -374,49 +444,33 @@ class PageSanteIaState extends State<PageSanteIa> {
 
   Widget _entete() => Container(
         decoration: const BoxDecoration(
-          gradient: LinearGradient(
-            colors: [Color(0xFF0A2A66), authBleu, authBleuVif],
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-          ),
-          borderRadius: BorderRadius.vertical(bottom: Radius.circular(28)),
-          boxShadow: [BoxShadow(color: Color(0x330B3A8C), blurRadius: 18, offset: Offset(0, 6))],
+          gradient: LinearGradient(colors: [Color(0xFFFFFFFF), Color(0xFFE6EEFC)], begin: Alignment.topLeft, end: Alignment.bottomRight),
+          border: Border(bottom: BorderSide(color: Color(0xFFD7E1F1))),
         ),
         child: SafeArea(
           bottom: false,
           child: Padding(
-            padding: const EdgeInsets.fromLTRB(18, 10, 6, 14),
-            child: Column(children: [
+            padding: const EdgeInsets.fromLTRB(16, 12, 8, 10),
+            child: LayoutBuilder(builder: (context, c) => Column(children: [
               Row(children: [
-                const AvatarSa7tik(taille: 50, enLigne: true),
-                const SizedBox(width: 12),
+                const AvatarSa7tik(taille: 44),
+                const SizedBox(width: 11),
                 const Expanded(
                   child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    Text('Sa7tik', style: TextStyle(fontSize: 22, fontWeight: FontWeight.w800, color: Colors.white, letterSpacing: -0.3)),
-                    Text('Assistant santé · Sa7tik bin ydik',
-                        style: TextStyle(fontSize: 12.5, color: Color(0xCCFFFFFF))),
+                    Text('IA Santé', maxLines: 1, overflow: TextOverflow.ellipsis,
+                        style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800, color: authBleuFonce, letterSpacing: -0.3)),
+                    Text('Sa7tik, ton assistant', maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12.5, color: _gris)),
                   ]),
                 ),
                 if (_restant != null)
                   Tooltip(
                     message: 'Questions restantes aujourd\'hui',
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-                      decoration: BoxDecoration(
-                        color: Colors.white.withValues(alpha: 0.16),
-                        borderRadius: BorderRadius.circular(20),
-                        border: Border.all(color: Colors.white24),
-                      ),
-                      child: Row(mainAxisSize: MainAxisSize.min, children: [
-                        const Icon(Icons.bolt_rounded, size: 14, color: authOrange),
-                        const SizedBox(width: 3),
-                        Text('$_restant/30',
-                            style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: Colors.white)),
-                      ]),
-                    ),
+                    child: Text('$_restant/30', style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: authBleu)),
                   ),
+                if (widget.actionEntete != null) ...[const SizedBox(width: 8), widget.actionEntete!(c.maxWidth)],
                 PopupMenuButton<String>(
-                  icon: const Icon(Icons.more_vert, color: Colors.white),
+                  tooltip: 'Options de l\'assistant',
+                  icon: const Icon(Icons.more_vert, color: authBleuFonce),
                   onSelected: (v) {
                     if (v == 'gardees') _voirReponsesGardees();
                     if (v == 'nouvelle') _nouvelleConversation();
@@ -429,37 +483,36 @@ class PageSanteIaState extends State<PageSanteIa> {
                   ],
                 ),
               ]),
-              const SizedBox(height: 12),
-              Container(
-                margin: const EdgeInsets.only(right: 12),
-                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                decoration: BoxDecoration(
-                  color: Colors.white.withValues(alpha: 0.12),
-                  borderRadius: BorderRadius.circular(14),
-                ),
+              const SizedBox(height: 8),
+              Padding(
+                padding: const EdgeInsets.only(right: 8),
                 child: Row(children: [
-                  const Icon(Icons.verified_user_outlined, size: 16, color: Color(0xFFBFD7FF)),
-                  const SizedBox(width: 8),
+                  const Icon(Icons.verified_user_outlined, size: 15, color: authBleuVif),
+                  const SizedBox(width: 7),
                   const Expanded(
                     child: Text('Information générale, pas un diagnostic. Conversation non enregistrée.',
-                        style: TextStyle(fontSize: 11.5, color: Color(0xE6FFFFFF))),
+                        style: TextStyle(fontSize: 11.5, height: 1.3, color: _gris)),
                   ),
-                  InkWell(
+                  const SizedBox(width: 8),
+                  Material(
+                    color: const Color(0xFFC92A2A),
                     borderRadius: BorderRadius.circular(10),
-                    onTap: () => launchUrl(Uri.parse('tel:190')),
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                      decoration: BoxDecoration(color: const Color(0xFFDC2626), borderRadius: BorderRadius.circular(10)),
-                      child: const Row(mainAxisSize: MainAxisSize.min, children: [
-                        Icon(Icons.call, size: 13, color: Colors.white),
-                        SizedBox(width: 4),
-                        Text('190', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: Colors.white)),
-                      ]),
+                    child: InkWell(
+                      borderRadius: BorderRadius.circular(10),
+                      onTap: () => launchUrl(Uri.parse('tel:190')),
+                      child: const Padding(
+                        padding: EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+                        child: Row(mainAxisSize: MainAxisSize.min, children: [
+                          Icon(Icons.call, size: 13, color: Colors.white),
+                          SizedBox(width: 4),
+                          Text('190', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w800, color: Colors.white)),
+                        ]),
+                      ),
                     ),
                   ),
                 ]),
               ),
-            ]),
+            ])),
           ),
         ),
       );
@@ -473,12 +526,94 @@ class PageSanteIaState extends State<PageSanteIa> {
     (Icons.help_outline_rounded, Color(0xFF546E7A), 'Comment ça marche ?', 'Comment réserver un médicament ?'),
   ];
 
-  Widget _accueil() => ListView(
-        key: const ValueKey('accueil'),
-        padding: const EdgeInsets.fromLTRB(18, 20, 18, 16),
+  /// Panneau étroit : bulle, suggestions et scanner. Grand écran : fiches détaillées.
+  Widget _accueil() => LayoutBuilder(key: const ValueKey('accueil'), builder: (context, c) => c.maxWidth < 560 ? _accueilPanneau() : _accueilLarge());
+
+  String get _salut => widget.prenom == null || widget.prenom!.isEmpty ? 'Marhba ! Je suis Sa7tik.' : 'Marhba ${widget.prenom} ! Je suis Sa7tik.';
+
+  Widget _accueilPanneau() => ListView(
+        padding: const EdgeInsets.fromLTRB(16, 18, 16, 16),
         children: [
-          const Text('Marhba ! Je suis Sa7tik.',
-              style: TextStyle(fontSize: 21, fontWeight: FontWeight.w800, color: authBleuFonce, letterSpacing: -0.3)),
+          Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
+            Expanded(
+              child: Container(
+                padding: const EdgeInsets.all(15),
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: const BorderRadius.only(
+                      topLeft: Radius.circular(20), topRight: Radius.circular(20), bottomLeft: Radius.circular(20), bottomRight: Radius.circular(6)),
+                  border: Border.all(color: const Color(0xFFDCE5F4)),
+                ),
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text(_salut, style: const TextStyle(fontSize: 16.5, fontWeight: FontWeight.w800, color: authBleuFonce, height: 1.25)),
+                  const SizedBox(height: 5),
+                  const Text('Décris ce que tu ressens ou ce que tu cherches, en français, en arabe ou en darija.',
+                      style: TextStyle(fontSize: 14, color: _gris, height: 1.4)),
+                ]),
+              ),
+            ),
+            const SizedBox(width: 4),
+            Image.asset('assets/images/robot_ia.png', height: 104, errorBuilder: (_, _, _) => const SizedBox.shrink()),
+          ]),
+          const SizedBox(height: 14),
+          Wrap(spacing: 8, runSpacing: 8, children: [
+            for (final (icone, couleur, titre, exemple) in _capacites)
+              if (exemple.isNotEmpty)
+                Tooltip(
+                  message: exemple,
+                  child: ActionChip(
+                    materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
+                    avatar: Icon(icone, size: 17, color: couleur),
+                    label: Text(titre),
+                    labelStyle: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: authBleuFonce),
+                    backgroundColor: Colors.white,
+                    side: const BorderSide(color: Color(0xFFD7E1F1)),
+                    shape: const StadiumBorder(),
+                    onPressed: () => _envoyer(exemple),
+                  ),
+                ),
+          ]),
+          const SizedBox(height: 16),
+          _carteScanner(),
+          ..._recentes(),
+        ],
+      );
+
+  Widget _carteScanner() => Material(
+        color: const Color(0xFFE6EEFC),
+        borderRadius: BorderRadius.circular(20),
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            const Row(children: [
+              Icon(Icons.document_scanner_outlined, color: authBleu),
+              SizedBox(width: 10),
+              Expanded(child: Text('Scanner une ordonnance', style: TextStyle(fontSize: 15.5, fontWeight: FontWeight.w800, color: authBleuFonce))),
+            ]),
+            const SizedBox(height: 6),
+            Text('${appareilMobile ? 'Photographie-la ou importe une image.' : 'Importe une image.'} Tu vérifies les médicaments lus, puis je cherche les pharmacies qui les ont.',
+                style: const TextStyle(fontSize: 13.5, color: _gris, height: 1.4)),
+            const SizedBox(height: 12),
+            SizedBox(
+              width: double.infinity,
+              child: FilledButton.icon(
+                onPressed: _ouvrirScanner,
+                icon: Icon(appareilMobile ? Icons.photo_camera_outlined : Icons.upload_file_outlined, size: 19),
+                label: Text(appareilMobile ? 'Ouvrir le scanner' : 'Importer une ordonnance'),
+              ),
+            ),
+          ]),
+        ),
+      );
+
+  Widget _accueilLarge() => Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 940),
+          child: ListView(
+        padding: const EdgeInsets.fromLTRB(24, 28, 24, 20),
+        children: [
+          Text(_salut, style: const TextStyle(fontSize: 26, fontWeight: FontWeight.w800, color: authBleuFonce, letterSpacing: -0.5)),
           const SizedBox(height: 6),
           const Text(
             "Je t'oriente vers le bon professionnel, je trouve les pharmacies qui ont tes médicaments "
@@ -497,12 +632,19 @@ class PageSanteIaState extends State<PageSanteIa> {
                     icone: icone,
                     couleur: couleur,
                     titre: titre,
-                    exemple: exemple.isEmpty ? 'Photo ou import' : '« $exemple »',
+                    exemple: exemple.isEmpty ? (appareilMobile ? 'Photo ou import' : 'Import d’une image') : '« $exemple »',
                     onTap: () => exemple.isEmpty ? _ouvrirScanner() : _envoyer(exemple),
                   ),
                 ),
             ]);
           }),
+          ..._recentes(),
+        ],
+          ),
+        ),
+      );
+
+  List<Widget> _recentes() => [
           if (_motsCles.isNotEmpty) ...[
             const SizedBox(height: 22),
             const Row(children: [
@@ -522,19 +664,22 @@ class PageSanteIaState extends State<PageSanteIa> {
                 ),
             ]),
           ],
-        ],
-      );
+      ];
 
   Widget _liste() {
     // Les réponses rapides ne s'affichent que sous le dernier message de l'agent
     final dernier = _messages.isNotEmpty && !_messages.last.deClient ? _messages.last : null;
-    return ListView.builder(
-      key: const ValueKey('liste'),
+    return LayoutBuilder(key: const ValueKey('liste'), builder: (context, c) {
+      // En plein écran, la conversation reste dans une colonne lisible
+      final marge = c.maxWidth > 904 ? (c.maxWidth - 880) / 2 : 12.0;
+      return ListView.builder(
       controller: _defilement,
-      padding: const EdgeInsets.fromLTRB(12, 12, 12, 12),
+      padding: EdgeInsets.symmetric(horizontal: marge, vertical: 12),
       itemCount: _messages.length + (_enCours ? 1 : 0),
       itemBuilder: (_, i) {
-        if (i == _messages.length) return const IndicateurEcriture();
+        if (i == _messages.length) {
+          return _partiel.isEmpty ? const IndicateurEcriture() : BulleEnDirect(texte: _partiel, recherche: _recherche);
+        }
         final m = _messages[i];
         if (m.deClient) return BulleClient(texte: m.texte);
         final r = m.reponse!;
@@ -543,19 +688,27 @@ class PageSanteIaState extends State<PageSanteIa> {
           BulleAgent(
             reponse: r,
             sauvegarde: m.sauvegarde,
+            onRevele: m.revele
+                ? null
+                : () {
+                    if (!mounted || m.revele) return;
+                    setState(() => m.revele = true);
+                    _defiler();
+                  },
             onGarder: r.code == 'ok' ? () => _garder(m) : null,
             onReessayer: identical(m, dernier) && !_enCours && (r.modeDegrade || r.code == 'erreur') && _messages.any((x) => x.echec)
                 ? _reessayer
                 : null,
             onRechercheDirecte: r.modeDegrade ? (widget.onRechercheDirecte ?? () => _bientot('Recherche directe')) : null,
           ),
-          if (r.resultats != null)
+          if (m.revele && r.resultats != null)
             Padding(padding: const EdgeInsets.only(left: 38, top: 4), child: _resultats(m, r.resultats!)),
-          if (identical(m, dernier) && !_enCours && r.reponsesRapides.isNotEmpty)
+          if (m.revele && identical(m, dernier) && !_enCours && r.reponsesRapides.isNotEmpty)
             ReponsesRapides(choix: r.reponsesRapides, onChoisir: _envoyer),
         ]);
       },
     );
+    });
   }
 
   Widget _resultats(MessageChat m, Map<String, dynamic> res) {
@@ -590,6 +743,10 @@ class PageSanteIaState extends State<PageSanteIa> {
               widget.onReserver != null ? widget.onReserver!(ph, meds) : _bientot('Réservation'),
           onAlerte: _creerAlerte,
         );
+      case 'pharmacies_proches':
+        return ResultatsPharmaciesProches(donnees: res);
+      case 'suivi':
+        return ResultatsSuivi(donnees: res);
       case 'ouvrir_scanner':
         return BoutonAction(icone: Icons.document_scanner_outlined, texte: 'Scanner une ordonnance', onTap: _ouvrirScanner);
       case 'position_requise':
@@ -631,6 +788,7 @@ class PageSanteIaState extends State<PageSanteIa> {
           Expanded(
             child: TextField(
               controller: _saisie,
+              focusNode: _focusSaisie,
               minLines: 1,
               maxLines: 5,
               maxLength: 2000,
@@ -655,7 +813,7 @@ class PageSanteIaState extends State<PageSanteIa> {
           _BoutonRond(
             icone: Icons.arrow_upward_rounded,
             couleur: Colors.white,
-            fond: _enCours || _saisie.text.trim().isEmpty ? const Color(0xFFB8C6E0) : authOrange,
+            fond: _enCours || _saisie.text.trim().isEmpty ? const Color(0xFFB8C6E0) : authBleu,
             tooltip: 'Envoyer',
             onTap: _enCours ? null : _envoyer,
           ),

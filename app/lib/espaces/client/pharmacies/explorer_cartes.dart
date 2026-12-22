@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'explorer_modeles.dart';
 import 'explorer_style.dart';
+import 'explorer_trajet.dart';
 
 /// Une carte par métier : vitrine (pharmacie), carte de cabinet (médecin), visite à domicile (infirmier).
 class CarteEtab extends StatelessWidget {
@@ -47,7 +48,7 @@ class CarteEtab extends StatelessWidget {
           _rond(Icons.call_outlined, 'Appeler', c, () => lancer(context, 'tel:${e.telephone!.replaceAll(' ', '')}')),
           const SizedBox(width: 6),
         ],
-        _rond(Icons.directions_outlined, 'Itinéraire', c, () => lancer(context, 'https://www.google.com/maps/dir/?api=1&destination=${e.lat},${e.lng}')),
+        if (e.surCarte) _rond(Icons.directions_outlined, 'Itinéraire', c, () => lancer(context, 'https://www.google.com/maps/dir/?api=1&destination=${e.lat},${e.lng}')),
         const SizedBox(width: 10),
         Expanded(
           child: FilledButton(
@@ -116,7 +117,7 @@ class CarteEtab extends StatelessWidget {
               Row(children: [
                 Icon(Icons.circle, size: 9, color: e.dispoMaintenant ? const Color(0xFF5CF2A6) : Colors.white38),
                 const SizedBox(width: 6),
-                _texte(e.dispoMaintenant ? 'Disponible maintenant' : 'Indisponible pour le moment', taille: 12, couleur: Colors.white),
+                _texte(e.libelleDispo, taille: 12, couleur: Colors.white),
               ]),
             ]),
           ),
@@ -151,7 +152,7 @@ class CarteEtab extends StatelessWidget {
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               _texte(e.nom, taille: 17, couleur: Palette.texte, poids: FontWeight.w800),
               _texte('Soins à domicile', couleur: _sarcelle),
-              _texte(e.dispoMaintenant ? 'Disponible maintenant' : 'Indisponible pour le moment', taille: 12),
+              _texte(e.libelleDispo, taille: 12),
             ]),
           ),
           const Icon(Icons.home_work_outlined, color: _sarcelle, size: 28),
@@ -176,6 +177,95 @@ class CarteEtab extends StatelessWidget {
         const SizedBox(height: 10),
         _actions(context, 'Demander une visite', _sarcelle),
       ]),
+    );
+  }
+}
+
+/// Fiche courte posée sur la carte : état, distance ou trajet, puis itinéraire, appel et fiche complète.
+class CarteEtabCompacte extends StatelessWidget {
+  const CarteEtabCompacte(
+    this.e, {
+    super.key,
+    required this.onOuvrir,
+    required this.onItineraire,
+    required this.onFermer,
+    this.trajet,
+    this.calcul = false,
+  });
+
+  final Etablissement e;
+  final Trajet? trajet;
+  final bool calcul;
+  final VoidCallback onOuvrir, onItineraire, onFermer;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = couleurType(e.type);
+    final etat = e.type == TypeEtab.pharmacie
+        ? (e.ouvert ? (e.ouvertJusqua != null ? 'Ouverte jusqu’à ${e.ouvertJusqua}' : 'Ouverte') : 'Fermée')
+        : e.libelleDispo;
+    final positif = e.type == TypeEtab.pharmacie ? e.ouvert : e.dispoMaintenant;
+    return Material(
+      color: Colors.white.withValues(alpha: .97),
+      elevation: 6,
+      shadowColor: const Color(0x400A2A66),
+      borderRadius: BorderRadius.circular(18),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(14, 12, 8, 10),
+        child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Container(
+              width: 36,
+              height: 36,
+              decoration: BoxDecoration(color: c.withValues(alpha: .13), borderRadius: BorderRadius.circular(11)),
+              child: Icon(iconeType(e.type), color: c, size: 20),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text(e.nom, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: Palette.texte)),
+                Text(
+                  [if (e.deGarde) 'De garde', if (e.type == TypeEtab.medecin && e.sousTitre != null) e.sousTitre!, etat].join(', '),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: positif ? const Color(0xFF12794A) : Palette.doux),
+                ),
+                Text(
+                  trajet != null
+                      ? '${formatDistance(trajet!.km)}, environ ${trajet!.minutes} min en voiture'
+                      : [if (e.distanceKm != null) 'à ${formatDistance(e.distanceKm)}', if (e.adresse != null) e.adresse!].join(', '),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(fontSize: 12.5, color: Palette.doux),
+                ),
+              ]),
+            ),
+            IconButton(tooltip: 'Fermer', visualDensity: VisualDensity.compact, onPressed: onFermer, icon: const Icon(Icons.close, size: 18, color: Palette.doux)),
+          ]),
+          const SizedBox(height: 8),
+          Wrap(spacing: 6, runSpacing: 6, children: [
+            FilledButton.icon(
+              onPressed: calcul ? null : onItineraire,
+              style: FilledButton.styleFrom(backgroundColor: Palette.bleu, foregroundColor: Colors.white, minimumSize: const Size(0, 40), padding: const EdgeInsets.symmetric(horizontal: 14)),
+              icon: calcul
+                  ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
+                  : const Icon(Icons.directions_outlined, size: 18),
+              label: const Text('Itinéraire'),
+            ),
+            OutlinedButton(
+              onPressed: onOuvrir,
+              style: OutlinedButton.styleFrom(minimumSize: const Size(0, 40), padding: const EdgeInsets.symmetric(horizontal: 14)),
+              child: const Text('Fiche'),
+            ),
+            if (chiffres(e.telephone).isNotEmpty)
+              IconButton.outlined(
+                tooltip: 'Appeler',
+                onPressed: () => lancer(context, 'tel:${e.telephone!.replaceAll(' ', '')}'),
+                icon: const Icon(Icons.call_outlined, size: 18, color: Palette.bleu),
+              ),
+          ]),
+        ]),
+      ),
     );
   }
 }

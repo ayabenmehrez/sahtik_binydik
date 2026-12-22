@@ -4,20 +4,24 @@ import 'explorer_depot.dart';
 import 'explorer_modeles.dart';
 import 'explorer_style.dart';
 import 'fiche_cadre.dart';
+import 'medicaments/page_medicaments.dart';
 
 /// Fiche d'une pharmacie (maquette « Pharmacie Centrale »).
-/// Pas de note ni d'affluence : exclues du cahier. [onReserver] : parcours de réservation (à venir).
+/// Pas de note ni d'affluence : exclues du cahier. [onReserver] remplace la recherche de médicaments dans cette pharmacie.
 class PageDetailPharmacie extends StatefulWidget {
-  const PageDetailPharmacie({super.key, required this.etab, this.onReserver});
+  const PageDetailPharmacie({super.key, required this.etab, this.onReserver, this.depot});
   final Etablissement etab;
   final VoidCallback? onReserver;
+
+  /// Remplacé dans les tests.
+  final ExplorerDepot? depot;
 
   @override
   State<PageDetailPharmacie> createState() => _PageDetailPharmacieState();
 }
 
 class _PageDetailPharmacieState extends State<PageDetailPharmacie> {
-  final _depot = ExplorerDepot();
+  late final _depot = widget.depot ?? ExplorerDepot();
   List<HoraireJour> _horaires = [];
   List<PeriodeGarde> _gardes = [];
 
@@ -55,7 +59,7 @@ class _PageDetailPharmacieState extends State<PageDetailPharmacie> {
       couleur: Palette.bleu,
       action: 'Réserver',
       onAction: widget.onReserver ??
-          () => ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Choisis d’abord tes médicaments avec le Scanner ou la recherche.'))),
+          () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => PageMedicaments(pharmacie: e))),
       identite: Container(
         clipBehavior: Clip.antiAlias,
         decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(28), boxShadow: ombre(0.14, 24)),
@@ -65,7 +69,9 @@ class _PageDetailPharmacieState extends State<PageDetailPharmacie> {
             padding: const EdgeInsets.all(20),
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Text(e.nom, style: const TextStyle(fontSize: 26, fontWeight: FontWeight.w900, color: Palette.texte)),
-              const SizedBox(height: 4),
+              const SizedBox(height: 6),
+              BadgeVerifie(e.type),
+              const SizedBox(height: 6),
               Text([if (e.distanceKm != null) formatDistance(e.distanceKm), e.adresse ?? 'Adresse non renseignée'].join(', '), style: const TextStyle(color: Palette.doux, height: 1.4)),
               const SizedBox(height: 12),
               ChipEtat(ouvert: etat.ouvert, jusqua: etat.jusqua, grand: true),
@@ -100,7 +106,7 @@ class _PageDetailPharmacieState extends State<PageDetailPharmacie> {
         Bloc(
           'Comment réserver',
           Column(children: [
-            for (final (i, t) in const [(1, 'Choisis tes médicaments'), (2, 'La pharmacie confirme ta réservation'), (3, 'Retire-les avec ton code')])
+            for (final (i, t) in const [(1, 'Choisissez vos médicaments'), (2, 'La pharmacie confirme la réservation'), (3, 'Retirez-les avant l’heure limite, avec l’ordonnance si elle est exigée')])
               ListTile(
                 contentPadding: EdgeInsets.zero,
                 leading: CircleAvatar(backgroundColor: const Color(0xFFE6EDFF), child: Text('$i', style: const TextStyle(color: Palette.bleu, fontWeight: FontWeight.w900))),

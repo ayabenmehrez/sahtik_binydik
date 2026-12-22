@@ -1,7 +1,9 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../sante_rendez_vous/depot_sante.dart' show Position2, lirePosition;
 import 'explorer_modeles.dart';
 import 'explorer_style.dart';
+import 'explorer_trajet.dart';
 
 /// Deux colonnes sur PC, une seule sur téléphone avec les actions en bas.
 class FicheCadre extends StatelessWidget {
@@ -15,7 +17,7 @@ class FicheCadre extends StatelessWidget {
 
   Widget _actions(BuildContext context) {
     final tel = etab.telephone?.replaceAll(' ', '');
-    var wa = chiffres(etab.whatsapp ?? etab.telephone);
+    var wa = chiffres(etab.whatsapp);
     if (wa.length == 8) wa = '216$wa';
     Widget rond(IconData i, String aide, String url) => Padding(
           padding: const EdgeInsets.only(right: 8),
@@ -24,7 +26,7 @@ class FicheCadre extends StatelessWidget {
     return Row(children: [
       if (tel != null && tel.isNotEmpty) rond(Icons.call_outlined, 'Appeler', 'tel:$tel'),
       if (wa.isNotEmpty) rond(Icons.chat_outlined, 'WhatsApp', 'https://wa.me/$wa'),
-      rond(Icons.directions_outlined, 'Itinéraire', 'https://www.google.com/maps/dir/?api=1&destination=${etab.lat},${etab.lng}'),
+      if (etab.surCarte) rond(Icons.directions_outlined, 'Itinéraire', 'https://www.google.com/maps/dir/?api=1&destination=${etab.lat},${etab.lng}'),
       Expanded(
         child: FilledButton(
           onPressed: onAction,
@@ -50,16 +52,61 @@ class FicheCadre extends StatelessWidget {
                 constraints: const BoxConstraints(maxWidth: 1100),
                 child: large
                     ? Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                        SizedBox(width: 400, child: Column(children: [identite, const SizedBox(height: 16), _actions(context)])),
+                        SizedBox(width: 400, child: Column(children: [identite, if (etab.surCarte) LigneTrajet(etab), const SizedBox(height: 16), _actions(context)])),
                         const SizedBox(width: 24),
                         Expanded(child: contenu),
                       ])
-                    : Column(children: [identite, const SizedBox(height: 14), contenu]),
+                    : Column(children: [identite, if (etab.surCarte) LigneTrajet(etab), const SizedBox(height: 14), contenu]),
               ),
             ),
           ),
         );
       });
+}
+
+/// Distance et temps en voiture depuis la position de l'appareil (cahier §4.3).
+/// Si le trajet n'est pas calculable : distance à vol d'oiseau, sans temps. N'ouvre jamais la demande d'autorisation.
+class LigneTrajet extends StatefulWidget {
+  const LigneTrajet(this.etab, {super.key, this.position = _positionConnue, this.calcul = calculerTrajet});
+  final Etablissement etab;
+  final Future<Position2?> Function() position;
+  final Future<Trajet?> Function((double, double) depart, (double, double) arrivee) calcul;
+
+  static Future<Position2?> _positionConnue() => lirePosition(demander: false);
+
+  @override
+  State<LigneTrajet> createState() => _LigneTrajetState();
+}
+
+class _LigneTrajetState extends State<LigneTrajet> {
+  String? _texte;
+
+  @override
+  void initState() {
+    super.initState();
+    _calculer();
+  }
+
+  Future<void> _calculer() async {
+    final e = widget.etab;
+    final moi = await widget.position();
+    if (moi == null || !mounted) return;
+    setState(() => _texte = 'À ${formatDistance(distanceEntre(moi.lat, moi.lng, e.lat, e.lng))} de vous à vol d’oiseau');
+    final t = await widget.calcul((moi.lat, moi.lng), (e.lat, e.lng));
+    if (t != null && mounted) setState(() => _texte = '${formatDistance(t.km)} de route, environ ${t.minutes} min en voiture');
+  }
+
+  @override
+  Widget build(BuildContext context) => _texte == null
+      ? const SizedBox.shrink()
+      : Padding(
+          padding: const EdgeInsets.only(top: 14),
+          child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+            const Icon(Icons.directions_car_outlined, size: 18, color: Palette.doux),
+            const SizedBox(width: 8),
+            Flexible(child: Text(_texte!, style: const TextStyle(fontWeight: FontWeight.w600, color: Palette.texte))),
+          ]),
+        );
 }
 
 class Bloc extends StatelessWidget {
@@ -128,7 +175,7 @@ class SemaineRythme extends StatelessWidget {
         const SizedBox(width: 10),
         SizedBox(
           width: 92,
-          child: Text(l.isEmpty ? 'Fermé' : l.map((h) => '${hhmm(h.debut)}–${hhmm(h.fin)}${h.mode == 'sans_rendez_vous' ? ' libre' : ''}').join('\n'), textAlign: TextAlign.right, style: style),
+          child: Text(l.isEmpty ? 'Fermé' : l.map((h) => '${hhmm(h.debut)}–${hhmm(h.fin)}${h.mode == 'sans_rendez_vous' ? ' sans RDV' : ''}').join('\n'), textAlign: TextAlign.right, style: style),
         ),
       ]),
     );

@@ -2,6 +2,10 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
+	<key>NSCameraUsageDescription</key>
+	<string>HealthConnect utilise l’appareil photo pour lire votre ordonnance.</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>HealthConnect accède à vos photos pour importer une ordonnance ou changer votre photo de profil.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
 	<string>HealthConnect utilise votre position pour afficher les pharmacies et professionnels de santé proches de vous.</string>
 	<key>CADisableMinimumFrameDurationOnPhone</key>
@@ -9,7 +13,7 @@
 	<key>CFBundleDevelopmentRegion</key>
 	<string>$(DEVELOPMENT_LANGUAGE)</string>
 	<key>CFBundleDisplayName</key>
-	<string>Healthconnect</string>
+	<string>HealthConnect</string>
 	<key>CFBundleExecutable</key>
 	<string>$(EXECUTABLE_NAME)</string>
 	<key>CFBundleIdentifier</key>

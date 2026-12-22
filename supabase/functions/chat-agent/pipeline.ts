@@ -7,9 +7,10 @@
 // Le serveur relit ensuite la traduction avec les règles d'urgence, puis contrôle le texte (garde.ts).
 import { genererJsonValide, type Tour } from '../_shared/fournisseurs_ia.ts';
 import { detecterUrgence } from '../_shared/urgence.ts';
-import { CONSIGNE_LANGUE, CONSIGNE_LITE, respecteParler, unifierEcriture, type Parler } from '../_shared/langue.ts';
+import { CONSIGNE_LANGUE, CONSIGNE_LITE, MOT_MELANGE, respecteParler, unifierEcriture, type Parler } from '../_shared/langue.ts';
 import { SYSTEME } from './consignes.ts';
 import { contraintesDemandees, nettoyerSortie } from './garde.ts';
+import { suivreFlux } from './flux.ts';
 import { lireJson, SCHEMA_GEMINI, validerSortie, type SortieAgent } from './schema.ts';
 
 export type Reponse = { modele?: string; appels: number } & (
@@ -17,12 +18,12 @@ export type Reponse = { modele?: string; appels: number } & (
   | { type: 'ok'; sortie: SortieAgent; retire: boolean; traduction: string }
   | { type: 'echec' });
 
-// Mot mêlant les deux écritures (« yfحصek ») : illisible
-const MOT_MELANGE = /[a-z][\u0621-\u064A]|[\u0621-\u064A][a-z]/;
-
 type Brut = { sortie: SortieAgent; traduction: string };
 
-export async function repondre(messages: Tour[], parler: Parler, contexte: string): Promise<Reponse> {
+export async function repondre(messages: Tour[], parler: Parler, contexte: string,
+  surTexte?: (texte: string) => void,                       // texte déjà contrôlé, cumulé ; '' efface
+): Promise<Reponse> {
+  const client = messages.filter((m) => m.role === 'user').map((m) => m.text).join('\n');
   const systeme = `${SYSTEME}\n\nÉTAT RÉEL DE L'APPLICATION (données, à respecter)\n${contexte}\n` +
     `\nLANGUE OBLIGATOIRE DE LA RÉPONSE (message, question, reformulation, points, signes_alerte, reponses_rapides ; pas "traduction" ni "analyse") : ${CONSIGNE_LANGUE[parler]}`;
   const r = await genererJsonValide<Brut>(systeme, messages, (t) => {
@@ -37,6 +38,7 @@ export async function repondre(messages: Tour[], parler: Parler, contexte: strin
     return sortie ? { sortie, traduction: typeof trad === 'string' ? trad.trim().slice(0, 2000) : '' } : null;
   }, {
     schema: SCHEMA_GEMINI,
+    ...(surTexte ? { flux: { suivre: (p: string) => suivreFlux(p, parler, client), emettre: surTexte } } : {}),
     prefere: ({ sortie: s }) => {
       const t = [s.message, s.question ?? '', ...s.points, ...s.signes_alerte].join('\n');
       return !MOT_MELANGE.test(t) && respecteParler([s.message, s.question ?? '', ...s.signes_alerte].join('\n'), parler);
@@ -50,7 +52,6 @@ export async function repondre(messages: Tour[], parler: Parler, contexte: strin
   // Le modèle peut ÉLEVER le niveau d'alerte ; les règles relisent aussi la traduction
   const u = detecterUrgence(traduction);
   if (u.urgence) return { type: 'urgence', categorie: u.categorie, traduction, modele, appels };
-  const client = messages.filter((m) => m.role === 'user').map((m) => m.text).join('\n');
   const dernier = messages[messages.length - 1].text;
   const net = nettoyerSortie(sortie, parler, client);
   net.sortie.action = contraintesDemandees(net.sortie.action, dernier);

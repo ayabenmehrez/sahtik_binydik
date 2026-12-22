@@ -2,301 +2,24 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../accueil/style_accueil.dart';
+import 'activites/activites_depot.dart';
+import 'dossier/dossier_modeles.dart' show erreurTelephone, texteOuNull;
+import 'activites/page_activites.dart' show PageActivites;
 import 'theme_profil.dart';
 
-// ------------------------------------------------------------------ Données
-
-/// Lit la liste renvoyée par une fonction Supabase.
-Future<List<dynamic>> lireListe(String fonction) async {
-  dynamic reponse = await db.rpc(fonction);
-  if (reponse is Map) {
-    final listes = reponse.values.whereType<List>();
-    reponse = listes.isEmpty ? null : listes.first;
-  }
-  if (reponse is! List) throw FormatException('$fonction : format non reconnu');
-  return reponse;
-}
-
-Future<List<dynamic>> lireReservations() async =>
-    await db.from('reservation').select();
+export 'activites/activites_depot.dart' show lireListe;
+export 'activites/page_activites.dart' show PageActivites, PageAlertes, PageContacts, PageHistorique;
 
 bool alerteActive(dynamic a) =>
     a is! Map || !['notifiee', 'expiree', 'annulee'].contains(a['statut']);
 
+/// Consultations et soins terminés.
 Future<List<dynamic>> lireHistorique() async {
-  final resultats = await Future.wait([
-    lireListe('lire_mes_rendez_vous'),
-    lireListe('lire_mes_demandes_soin'),
-  ]);
-  return [...resultats[0], ...resultats[1]]
+  final (rdv, soins) = await (lireListe('lire_mes_rendez_vous'), lireListe('lire_mes_demandes_soin')).wait;
+  return [...rdv, ...soins]
       .where((e) => e is Map && ['termine', 'terminee'].contains(e['statut']))
       .toList();
-}
-
-// Le format exact des réponses n'est pas documenté : on cherche les
-// informations utiles d'après le nom des clés, sans en imposer une.
-Iterable<MapEntry<String, dynamic>> _entrees(dynamic valeur) sync* {
-  if (valeur is Map) {
-    for (final e in valeur.entries) {
-      if (e.value is Map || e.value is List) {
-        yield* _entrees(e.value);
-      } else {
-        yield MapEntry('${e.key}', e.value);
-      }
-    }
-  } else if (valeur is List) {
-    for (final v in valeur) {
-      yield* _entrees(v);
-    }
-  }
-}
-
-String? _titre(dynamic element) {
-  const motifs = ['medicament', 'pharmacie', 'medecin', 'infirmier', 'soin', 'nom'];
-  for (final motif in motifs) {
-    final valeurs = _entrees(element)
-        .where((e) =>
-            e.key.contains(motif) &&
-            !e.key.endsWith('id') &&
-            e.value is String &&
-            (e.value as String).isNotEmpty &&
-            DateTime.tryParse(e.value as String) == null)
-        .map((e) => e.value as String)
-        .toSet();
-    if (valeurs.isNotEmpty) return valeurs.take(3).join(' · ');
-  }
-  return null;
-}
-
-String? _date(dynamic element) {
-  for (final motif in ['debut', 'prevu', 'date', '']) {
-    for (final e in _entrees(element)) {
-      if (!e.key.contains(motif) || e.value is! String) continue;
-      final d = DateTime.tryParse(e.value as String)?.toLocal();
-      if (d == null) continue;
-      String n(int v) => v.toString().padLeft(2, '0');
-      return '${n(d.day)}/${n(d.month)}/${d.year} à ${n(d.hour)}:${n(d.minute)}';
-    }
-  }
-  return null;
-}
-
-// ------------------------------------------------------------ Liste commune
-
-class ListeCartes extends StatefulWidget {
-  const ListeCartes({
-    super.key,
-    required this.charger,
-    required this.icone,
-    required this.libelle,
-    required this.vide,
-  });
-
-  final Future<List<dynamic>> Function() charger;
-  final IconData icone;
-  final String libelle;
-  final String vide;
-
-  @override
-  State<ListeCartes> createState() => _ListeCartesState();
-}
-
-class _ListeCartesState extends State<ListeCartes> {
-  late Future<List<dynamic>> _futur = widget.charger();
-
-  Future<void> _actualiser() async {
-    final nouveau = widget.charger();
-    setState(() {
-      _futur = nouveau;
-    });
-    try {
-      await nouveau;
-    } catch (_) {
-      // L'erreur est affichée par le FutureBuilder.
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return FutureBuilder<List<dynamic>>(
-      future: _futur,
-      builder: (context, etat) {
-        if (etat.connectionState != ConnectionState.done) {
-          return const Center(child: CircularProgressIndicator());
-        }
-        if (etat.hasError) {
-          debugPrint('${widget.libelle} : ${etat.error}');
-          return _info(Icons.cloud_off, 'Chargement impossible.', true);
-        }
-        final elements = etat.data!;
-        if (elements.isEmpty) return _info(widget.icone, widget.vide, false);
-        return RefreshIndicator(
-          onRefresh: _actualiser,
-          child: LayoutBuilder(builder: (context, c) {
-            final colonnes = c.maxWidth >= 960 ? 3 : (c.maxWidth >= 620 ? 2 : 1);
-            final large = (c.maxWidth - 40 - 14 * (colonnes - 1)) / colonnes;
-            return ListView(
-              physics: const AlwaysScrollableScrollPhysics(),
-              padding: const EdgeInsets.all(20),
-              children: [
-                Wrap(spacing: 14, runSpacing: 14, children: [
-                  for (final e in elements) SizedBox(width: large, child: _carteElement(e)),
-                ]),
-              ],
-            );
-          }),
-        );
-      },
-    );
-  }
-
-  Widget _info(IconData icone, String texte, bool erreur) {
-    return Center(
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Container(
-            padding: const EdgeInsets.all(22),
-            decoration: carte(rayon: 40),
-            child: Icon(icone, size: 40, color: bleu),
-          ),
-          const SizedBox(height: 14),
-          Text(texte, style: const TextStyle(color: gris)),
-          TextButton.icon(
-            onPressed: _actualiser,
-            icon: const Icon(Icons.refresh),
-            label: Text(erreur ? 'Réessayer' : 'Actualiser'),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _carteElement(dynamic element) {
-    final statut = element is Map ? '${element['statut'] ?? ''}' : '';
-    final date = _date(element);
-    final couleur = statut.startsWith('confirm') || statut.startsWith('accept') || statut.startsWith('pret')
-        ? const Color(0xFF12875A)
-        : statut.startsWith('annul') || statut.startsWith('refus') || statut.startsWith('expir')
-            ? const Color(0xFFC23B45)
-            : statut.startsWith('en_') ? const Color(0xFFB26A00) : bleu;
-    return Container(
-      clipBehavior: Clip.antiAlias,
-      decoration: carte(rayon: 22),
-      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        Container(height: 6, color: couleur),
-        Padding(
-          padding: const EdgeInsets.all(18),
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Row(children: [
-              CircleAvatar(backgroundColor: couleur.withValues(alpha: .12), child: Icon(widget.icone, color: couleur)),
-              const Spacer(),
-              if (statut.isNotEmpty) Text(statut.replaceAll('_', ' '), style: TextStyle(color: couleur, fontWeight: FontWeight.w800)),
-            ]),
-            const SizedBox(height: 16),
-            Text(_titre(element) ?? widget.libelle, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: bleuNuit)),
-            const SizedBox(height: 4),
-            Text(date ?? 'Date non renseignée', style: const TextStyle(color: gris)),
-          ]),
-        ),
-      ]),
-    );
-  }
-}
-
-// ---------------------------------------------------- Activités / Alertes
-
-class PageActivites extends StatelessWidget {
-  const PageActivites({super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    return const PageElegante(
-      titre: 'Mes activités',
-      child: DefaultTabController(
-        length: 3,
-        child: Column(
-          children: [
-            TabBar(
-              labelColor: bleu,
-              unselectedLabelColor: gris,
-              indicatorColor: bleu,
-              tabs: [
-                Tab(text: 'Rendez-vous'),
-                Tab(text: 'Réservations'),
-                Tab(text: 'Soins'),
-              ],
-            ),
-            Expanded(
-              child: TabBarView(
-                children: [
-                  ListeCartes(
-                    charger: _rendezVous,
-                    icone: Icons.calendar_month,
-                    libelle: 'Rendez-vous',
-                    vide: 'Aucun rendez-vous pour le moment.',
-                  ),
-                  ListeCartes(
-                    charger: lireReservations,
-                    icone: Icons.medication,
-                    libelle: 'Réservation',
-                    vide: 'Aucune réservation pour le moment.',
-                  ),
-                  ListeCartes(
-                    charger: _soins,
-                    icone: Icons.medical_services,
-                    libelle: 'Demande de soin',
-                    vide: 'Aucune demande de soin pour le moment.',
-                  ),
-                ],
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-Future<List<dynamic>> _rendezVous() => lireListe('lire_mes_rendez_vous');
-Future<List<dynamic>> _soins() => lireListe('lire_mes_demandes_soin');
-Future<List<dynamic>> _alertes() async =>
-    (await lireListe('lire_mes_alertes_retour_stock'))
-        .where(alerteActive)
-        .toList();
-
-class PageAlertes extends StatelessWidget {
-  const PageAlertes({super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    return const PageElegante(
-      titre: 'Mes alertes stock',
-      child: ListeCartes(
-        charger: _alertes,
-        icone: Icons.notifications_active,
-        libelle: 'Alerte de retour en stock',
-        vide: 'Aucune alerte active.',
-      ),
-    );
-  }
-}
-
-class PageHistorique extends StatelessWidget {
-  const PageHistorique({super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    return const PageElegante(
-      titre: 'Historique des visites',
-      child: ListeCartes(
-        charger: lireHistorique,
-        icone: Icons.history,
-        libelle: 'Visite',
-        vide: 'Aucune visite terminée.',
-      ),
-    );
-  }
 }
 
 // ---------------------------------------------------------------- Mon profil
@@ -313,6 +36,8 @@ class _PageModifierProfilState extends State<PageModifierProfil> {
   final _prenom = TextEditingController();
   final _nom = TextEditingController();
   final _telephone = TextEditingController();
+  final _whatsapp = TextEditingController();
+  String _langue = 'fr';
   bool _pret = false;
   bool _envoi = false;
 
@@ -326,13 +51,15 @@ class _PageModifierProfilState extends State<PageModifierProfil> {
     try {
       final p = await db
           .from('profiles')
-          .select('nom, prenom, telephone')
+          .select('nom, prenom, telephone, whatsapp, langue')
           .eq('id', db.auth.currentUser!.id)
           .single();
       if (!mounted) return;
       _prenom.text = p['prenom'] ?? '';
       _nom.text = p['nom'] ?? '';
       _telephone.text = p['telephone'] ?? '';
+      _whatsapp.text = p['whatsapp'] ?? '';
+      _langue = p['langue'] == 'ar' ? 'ar' : 'fr';
       setState(() => _pret = true);
     } catch (e) {
       debugPrint('Lecture du profil : $e');
@@ -345,6 +72,7 @@ class _PageModifierProfilState extends State<PageModifierProfil> {
     _prenom.dispose();
     _nom.dispose();
     _telephone.dispose();
+    _whatsapp.dispose();
     super.dispose();
   }
 
@@ -356,6 +84,8 @@ class _PageModifierProfilState extends State<PageModifierProfil> {
         'prenom': _prenom.text.trim(),
         'nom': _nom.text.trim(),
         'telephone': _telephone.text.trim(),
+        'whatsapp': texteOuNull(_whatsapp.text),
+        'langue': _langue,
       }).eq('id', db.auth.currentUser!.id);
       if (!mounted) return;
       message(context, 'Profil mis à jour');
@@ -368,44 +98,57 @@ class _PageModifierProfilState extends State<PageModifierProfil> {
     }
   }
 
-  Widget _saisie(TextEditingController c, String libelle, IconData icone) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 14),
-      child: TextFormField(
-        controller: c,
-        decoration: champ(libelle, icone),
-        validator: (v) =>
-            (v == null || v.trim().isEmpty) ? 'Champ obligatoire' : null,
-      ),
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
+    String? obligatoire(String? v) => texteOuNull(v) == null ? 'Ce champ est obligatoire.' : null;
+    final email = db.auth.currentUser?.email;
+    final prenom = TextFormField(controller: _prenom, textCapitalization: TextCapitalization.words, autofillHints: const [AutofillHints.givenName], decoration: const InputDecoration(labelText: 'Prénom'), validator: obligatoire);
+    final nom = TextFormField(controller: _nom, textCapitalization: TextCapitalization.words, autofillHints: const [AutofillHints.familyName], decoration: const InputDecoration(labelText: 'Nom'), validator: obligatoire);
+    final telephone = TextFormField(controller: _telephone, keyboardType: TextInputType.phone, autofillHints: const [AutofillHints.telephoneNumber], decoration: const InputDecoration(labelText: 'Téléphone'), validator: (v) => obligatoire(v) ?? erreurTelephone(v));
+    final whatsapp = TextFormField(controller: _whatsapp, keyboardType: TextInputType.phone, decoration: const InputDecoration(labelText: 'WhatsApp (facultatif)'), validator: erreurTelephone);
     return PageElegante(
       largeur: 680,
-      titre: 'Mon profil',
+      titre: 'Mes informations',
       child: !_pret
           ? const Center(child: CircularProgressIndicator())
           : Form(
               key: _formulaire,
-              child: ListView(
-                padding: const EdgeInsets.all(20),
-                children: [
-                  _saisie(_prenom, 'Prénom', Icons.person),
-                  _saisie(_nom, 'Nom', Icons.badge),
-                  _saisie(_telephone, 'Téléphone', Icons.phone),
-                  const SizedBox(height: 10),
-                  FilledButton(
-                    style: FilledButton.styleFrom(
-                      backgroundColor: bleu,
-                      minimumSize: const Size.fromHeight(52),
-                    ),
-                    onPressed: _envoi ? null : _enregistrer,
-                    child: Text(_envoi ? 'Enregistrement…' : 'Enregistrer'),
+              child: LayoutBuilder(builder: (context, c) {
+                Widget paire(Widget a, Widget b) => c.maxWidth >= 560
+                    ? Row(crossAxisAlignment: CrossAxisAlignment.start, children: [Expanded(child: a), const SizedBox(width: 12), Expanded(child: b)])
+                    : Column(children: [a, const SizedBox(height: 14), b]);
+                return ListView(padding: const EdgeInsets.fromLTRB(16, 8, 16, 32), children: [
+                  Verre(
+                    marge: const EdgeInsets.all(20),
+                    child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                      paire(prenom, nom),
+                      const SizedBox(height: 14),
+                      paire(telephone, whatsapp),
+                      const SizedBox(height: 14),
+                      DropdownButtonFormField<String>(
+                        initialValue: _langue,
+                        decoration: const InputDecoration(labelText: 'Langue préférée'),
+                        items: const [
+                          DropdownMenuItem(value: 'fr', child: Text('Français')),
+                          DropdownMenuItem(value: 'ar', child: Text('العربية')),
+                        ],
+                        onChanged: (v) => _langue = v ?? 'fr',
+                      ),
+                      if (email != null) ...[
+                        const SizedBox(height: 18),
+                        const Text('E-mail de connexion', style: TextStyle(fontSize: 13, color: Teintes.encreDouce)),
+                        Text(email, style: const TextStyle(fontSize: 15, color: Teintes.encre)),
+                      ],
+                      const SizedBox(height: 22),
+                      FilledButton(
+                        style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(50)),
+                        onPressed: _envoi ? null : _enregistrer,
+                        child: Text(_envoi ? 'Enregistrement…' : 'Enregistrer'),
+                      ),
+                    ]),
                   ),
-                ],
-              ),
+                ]);
+              }),
             ),
     );
   }
@@ -481,7 +224,29 @@ class PageParametres extends StatelessWidget {
       );
     } catch (e) {
       debugPrint('Suppression du compte : $e');
-      if (context.mounted) message(context, 'Suppression impossible.');
+      final bloque = e is FunctionException && e.details is Map && (e.details as Map)['code'] == 'obligations_en_cours';
+      if (!context.mounted) return;
+      if (!bloque) {
+        message(context, 'Suppression impossible. Vérifiez votre connexion puis réessayez.');
+        return;
+      }
+      await showDialog<void>(
+        context: context,
+        builder: (c) => AlertDialog(
+          title: const Text('Compte pas encore supprimé'),
+          content: const Text('Un rendez-vous, une réservation ou un soin est encore en cours. Terminez-le ou annulez-le dans « Mes activités », puis recommencez.'),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(c), child: const Text('Fermer')),
+            FilledButton(
+              onPressed: () {
+                Navigator.pop(c);
+                Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const PageActivites()));
+              },
+              child: const Text('Mes activités'),
+            ),
+          ],
+        ),
+      );
       return;
     }
     navigateur.popUntil((route) => route.isFirst);
@@ -500,40 +265,35 @@ class PageParametres extends StatelessWidget {
     return PageElegante(
       largeur: 680,
       titre: 'Paramètres',
-      child: ListView(
-        padding: const EdgeInsets.all(20),
+      // Contexte sous le thème de la page, pour que les fenêtres aient le même style
+      child: Builder(builder: (context) => ListView(
+        padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
         children: [
-          LigneMenu(
-            icone: Icons.person,
-            titre: 'Modifier mes informations',
-            onTap: () => Navigator.of(context).push(
-              MaterialPageRoute(builder: (_) => const PageModifierProfil()),
+          GroupeMenu(titre: 'Compte', lignes: [
+            LigneMenu(
+              icone: Icons.person_outline,
+              titre: 'Mes informations',
+              detail: 'Nom, téléphone, WhatsApp, langue',
+              onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const PageModifierProfil())),
             ),
-          ),
-          LigneMenu(
-            icone: Icons.lock,
-            titre: 'Changer le mot de passe',
-            onTap: () => _motDePasse(context),
-          ),
-          LigneMenu(
-            icone: Icons.health_and_safety,
-            titre: 'Consentement santé',
-            onTap: () => _consentement(context),
-          ),
-          const SizedBox(height: 18),
-          LigneMenu(
-            icone: Icons.logout,
-            titre: 'Se déconnecter',
-            onTap: () => _deconnecter(context),
-          ),
-          LigneMenu(
-            icone: Icons.delete_forever,
-            titre: 'Supprimer mon compte',
-            couleur: Colors.red,
-            onTap: () => _supprimerCompte(context),
-          ),
+            LigneMenu(icone: Icons.lock_outline, titre: 'Changer le mot de passe', onTap: () => _motDePasse(context)),
+          ]),
+          const SizedBox(height: 22),
+          GroupeMenu(titre: 'Confidentialité', lignes: [
+            LigneMenu(
+              icone: Icons.health_and_safety_outlined,
+              titre: 'Accord sur mes données de santé',
+              detail: 'Nécessaire pour le dossier médical et l’assistant',
+              onTap: () => _consentement(context),
+            ),
+          ]),
+          const SizedBox(height: 22),
+          GroupeMenu(lignes: [
+            LigneMenu(icone: Icons.logout, titre: 'Se déconnecter', onTap: () => _deconnecter(context)),
+            LigneMenu(icone: Icons.delete_outline, titre: 'Supprimer mon compte', couleur: Teintes.urgence, onTap: () => _supprimerCompte(context)),
+          ]),
         ],
-      ),
+      )),
     );
   }
 }
@@ -596,6 +356,7 @@ class _DialogueMotDePasse extends StatefulWidget {
 
 class _DialogueMotDePasseState extends State<_DialogueMotDePasse> {
   final _motDePasse = TextEditingController();
+  bool _visible = false;
   bool _envoi = false;
   String? _erreur;
 
@@ -635,8 +396,19 @@ class _DialogueMotDePasseState extends State<_DialogueMotDePasse> {
       title: const Text('Nouveau mot de passe'),
       content: TextField(
         controller: _motDePasse,
-        obscureText: true,
-        decoration: InputDecoration(errorText: _erreur),
+        obscureText: !_visible,
+        autofocus: true,
+        autofillHints: const [AutofillHints.newPassword],
+        onSubmitted: (_) => _valider(),
+        decoration: InputDecoration(
+          labelText: '8 caractères minimum',
+          errorText: _erreur,
+          suffixIcon: IconButton(
+            tooltip: _visible ? 'Masquer' : 'Afficher',
+            onPressed: () => setState(() => _visible = !_visible),
+            icon: Icon(_visible ? Icons.visibility_off_outlined : Icons.visibility_outlined),
+          ),
+        ),
       ),
       actions: [
         TextButton(

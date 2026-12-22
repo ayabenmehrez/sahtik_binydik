@@ -128,6 +128,7 @@ class BulleAgent extends StatelessWidget {
     this.onGarder,
     this.onRechercheDirecte,
     this.onReessayer,
+    this.onRevele,
   });
   final ReponseAgent reponse;
   final bool sauvegarde;
@@ -135,8 +136,13 @@ class BulleAgent extends StatelessWidget {
   final VoidCallback? onRechercheDirecte;
   final VoidCallback? onReessayer;
 
+  /// Non null : le texte s'affiche au fil de la lecture, puis ce rappel montre la suite (points, question, fiches).
+  final VoidCallback? onRevele;
+
   @override
   Widget build(BuildContext context) {
+    final complet = onRevele == null;
+    const styleTexte = TextStyle(fontSize: 15, color: authBleuFonce, height: 1.45);
     final erreur = reponse.code == 'erreur' || reponse.modeDegrade;
     return Padding(
       padding: const EdgeInsets.only(top: 8, bottom: 4),
@@ -160,20 +166,21 @@ class BulleAgent extends StatelessWidget {
               if (reponse.reformulation != null) _Reformulation(reponse.reformulation!),
               Padding(
                 padding: const EdgeInsets.only(right: 6),
-                child: SelectableText(reponse.message, textDirection: _sens(reponse.message),
-                    style: const TextStyle(fontSize: 15, color: authBleuFonce, height: 1.45)),
+                child: complet
+                    ? SelectableText(reponse.message, textDirection: _sens(reponse.message), style: styleTexte)
+                    : _TexteProgressif(reponse.message, style: styleTexte, onFin: onRevele!),
               ),
-              if (reponse.points.isNotEmpty) ...[
+              if (complet && reponse.points.isNotEmpty) ...[
                 const SizedBox(height: 10),
                 for (final p in reponse.points) _Puce(p),
               ],
-              if (reponse.signesAlerte.isNotEmpty) _SignesAlerte(reponse.signesAlerte, reponse.parler),
-              if (reponse.question != null) _Question(reponse.question!),
+              if (complet && reponse.signesAlerte.isNotEmpty) _SignesAlerte(reponse.signesAlerte, reponse.parler),
+              if (complet && reponse.question != null) _Question(reponse.question!),
               if (onReessayer != null)
                 TextButton.icon(onPressed: onReessayer, icon: const Icon(Icons.refresh), label: const Text('Réessayer')),
               if (onRechercheDirecte != null)
                 TextButton.icon(onPressed: onRechercheDirecte, icon: const Icon(Icons.search), label: const Text('Recherche directe')),
-              if (onGarder != null)
+              if (complet && onGarder != null)
                 Row(mainAxisAlignment: MainAxisAlignment.end, children: [
                   IconButton(
                     visualDensity: VisualDensity.compact,
@@ -193,6 +200,88 @@ class BulleAgent extends StatelessWidget {
                 ])
               else
                 const SizedBox(height: 6),
+            ]),
+          ),
+        ),
+      ]),
+    );
+  }
+}
+
+/// Affiche un texte déjà reçu mot après mot. Un lecteur d'écran l'entend en entier, une seule fois.
+class _TexteProgressif extends StatelessWidget {
+  const _TexteProgressif(this.texte, {required this.style, required this.onFin});
+  final String texte;
+  final TextStyle style;
+  final VoidCallback onFin;
+
+  @override
+  Widget build(BuildContext context) {
+    final lettres = texte.characters;
+    final total = lettres.length;
+    return Semantics(
+      label: texte,
+      excludeSemantics: true,
+      child: TweenAnimationBuilder<double>(
+        tween: Tween(begin: 0, end: 1),
+        duration: Duration(milliseconds: (total * 9).clamp(250, 2200)),
+        onEnd: onFin,
+        builder: (_, v, _) => Text(lettres.take((total * v).ceil()).string, textDirection: _sens(texte), style: style),
+      ),
+    );
+  }
+}
+
+/// Réponse en cours d'écriture. Chaque phrase reçue a déjà passé le contrôle du serveur.
+class BulleEnDirect extends StatelessWidget {
+  const BulleEnDirect({super.key, required this.texte, this.recherche = false});
+  final String texte;
+  final bool recherche;
+
+  @override
+  Widget build(BuildContext context) {
+    const style = TextStyle(fontSize: 15, color: authBleuFonce, height: 1.45);
+    final lettres = texte.characters;
+    return Padding(
+      padding: const EdgeInsets.only(top: 8, bottom: 4),
+      child: Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
+        const AvatarSa7tik(taille: 30),
+        const SizedBox(width: 8),
+        Flexible(
+          child: Container(
+            constraints: BoxConstraints(maxWidth: MediaQuery.of(context).size.width * 0.84),
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: const BorderRadius.only(
+                topLeft: Radius.circular(20), topRight: Radius.circular(20),
+                bottomLeft: Radius.circular(6), bottomRight: Radius.circular(20),
+              ),
+              border: Border.all(color: const Color(0xFFE3EAF6)),
+            ),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Semantics(
+                label: texte,
+                liveRegion: true,
+                excludeSemantics: true,
+                child: MediaQuery.disableAnimationsOf(context)
+                    ? Text(texte, textDirection: _sens(texte), style: style)
+                    // La nouvelle phrase s'écrit à la suite, sans recommencer le début
+                    : TweenAnimationBuilder<double>(
+                        tween: Tween(begin: 0, end: lettres.length.toDouble()),
+                        duration: const Duration(milliseconds: 600),
+                        builder: (_, v, _) => Text(lettres.take(v.ceil()).string, textDirection: _sens(texte), style: style),
+                      ),
+              ),
+              const SizedBox(height: 8),
+              Row(mainAxisSize: MainAxisSize.min, children: [
+                const SizedBox(width: 12, height: 12, child: CircularProgressIndicator(strokeWidth: 2, color: authBleuVif)),
+                const SizedBox(width: 8),
+                Flexible(
+                  child: Text(recherche ? 'Je cherche dans l\'application…' : 'Sa7tik écrit…',
+                      style: const TextStyle(fontSize: 12, color: _gris)),
+                ),
+              ]),
             ]),
           ),
         ),
@@ -448,7 +537,7 @@ class CarteUrgence extends StatelessWidget {
             ),
             const SizedBox(width: 8),
             OutlinedButton(
-              style: OutlinedButton.styleFrom(foregroundColor: _rouge, padding: const EdgeInsets.symmetric(vertical: 14)),
+              style: OutlinedButton.styleFrom(foregroundColor: _rouge, padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14)),
               onPressed: () => _ouvrir('tel:198'),
               child: const Text('198'),
             ),
@@ -610,6 +699,100 @@ class ResultatsMedecins extends StatelessWidget {
       ),
     );
   }
+}
+
+// ---------- Pharmacies proches et suivi du client ----------
+
+class ResultatsPharmaciesProches extends StatelessWidget {
+  const ResultatsPharmaciesProches({super.key, required this.donnees});
+  final Map<String, dynamic> donnees;
+
+  @override
+  Widget build(BuildContext context) => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        for (final p in _liste(donnees['pharmacies']).take(5))
+          _Carte(
+            child: Row(children: [
+              const Icon(Icons.local_pharmacy_outlined, color: _vert, size: 22),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text('${p['nom'] ?? 'Pharmacie'}', maxLines: 2, overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(fontWeight: FontWeight.w800, color: authBleuFonce)),
+                  Text([_km(p['distance_km']), if (p['adresse'] != null) '${p['adresse']}'].join(' · '),
+                      maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12, color: _gris)),
+                  const SizedBox(height: 4),
+                  Wrap(spacing: 4, runSpacing: 4, children: [
+                    if (p['garde'] == true)
+                      const _Badge('De garde', couleur: _vert)
+                    else
+                      _Badge(p['ouverte'] == true ? 'Ouverte' : 'Fermée', couleur: p['ouverte'] == true ? _vert : _gris),
+                    if (p['cnam'] == true) const _Badge('CNAM'),
+                  ]),
+                ]),
+              ),
+              IconButton(
+                tooltip: 'Itinéraire',
+                onPressed: () => _ouvrir('https://www.google.com/maps/dir/?api=1&destination=${p['latitude']},${p['longitude']}'),
+                icon: const Icon(Icons.directions_outlined, color: authBleu, size: 20),
+              ),
+              if (p['telephone'] != null)
+                IconButton(
+                  tooltip: 'Appeler',
+                  onPressed: () => _appeler('${p['telephone']}'),
+                  icon: const Icon(Icons.call_outlined, color: authBleu, size: 20),
+                ),
+            ]),
+          ),
+      ]);
+}
+
+/// Rendez-vous, réservations, demandes de soins ou alertes du client, lus dans la base.
+class ResultatsSuivi extends StatelessWidget {
+  const ResultatsSuivi({super.key, required this.donnees});
+  final Map<String, dynamic> donnees;
+
+  static const _statuts = {
+    'en_attente': 'En attente', 'confirme': 'Confirmé', 'confirmee': 'Confirmée', 'contre_propose': 'Autre créneau proposé',
+    'acceptee': 'Acceptée', 'active': 'Active',
+  };
+
+  String? _date(dynamic iso) {
+    final c = _creneau(iso);
+    if (c == null) return null;
+    return switch (donnees['objet']) {
+      'reservations' => 'À retirer avant le $c',
+      'alertes' => 'Jusqu\'au ${c.split(' ').first}',
+      _ => 'Le $c',
+    };
+  }
+
+  @override
+  Widget build(BuildContext context) => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        for (final e in _liste(donnees['elements']))
+          _Carte(
+            child: Row(children: [
+              Expanded(
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text('${e['titre'] ?? ''}', maxLines: 2, overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(fontWeight: FontWeight.w800, color: authBleuFonce)),
+                  if (_date(e['date']) case final d?)
+                    Text(d, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: authBleu)),
+                  if (e['detail'] != null)
+                    Text('${e['detail']}', maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12, color: _gris)),
+                  const SizedBox(height: 4),
+                  _Badge(_statuts[e['statut']] ?? '${e['statut']}',
+                      couleur: e['statut'] == 'en_attente' || e['statut'] == 'contre_propose' ? const Color(0xFFB26A00) : _vert),
+                ]),
+              ),
+              if (e['telephone'] != null)
+                IconButton(
+                  tooltip: 'Appeler',
+                  onPressed: () => _appeler('${e['telephone']}'),
+                  icon: const Icon(Icons.call_outlined, color: authBleu, size: 20),
+                ),
+            ]),
+          ),
+      ]);
 }
 
 // ---------- Infirmiers (§9.6) ----------
