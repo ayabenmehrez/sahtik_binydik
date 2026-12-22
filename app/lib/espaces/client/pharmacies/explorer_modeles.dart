@@ -56,9 +56,6 @@ class Etablissement {
     this.modeDeplacement,
     this.dureeConsultationMin,
     this.soins = const [],
-    this.horaires = const [],
-    this.qualifications = const [],
-    this.note,
   });
 
   final String id;
@@ -76,9 +73,6 @@ class Etablissement {
   final String? modeDeplacement; // infirmier
   final int? dureeConsultationMin; // médecin
   final List<SoinPropose> soins; // infirmier
-  final List<HoraireJour> horaires; // horaire_pharmacie / horaire_travail
-  final List<Qualification> qualifications; // professionnels
-  final double? note; // moyenne des avis (affichée seulement si renseignée)
   double? distanceKm;
 }
 

@@ -4,6 +4,8 @@ import 'package:url_launcher/url_launcher.dart';
 import '../authentification/composants_auth.dart' show authBleu;
 import 'explorer_modeles.dart';
 
+export 'explorer_cartes.dart';
+
 class Palette {
   static const bleu = authBleu;
   static const bleuFonce = Color(0xFF0B2A8A);
@@ -58,31 +60,38 @@ class PhotoEtab extends StatelessWidget {
   final Etablissement e;
   final double largeur, hauteur, rayon;
 
-  String get _initiales {
+  Widget _initialesWidget() {
     final mots = e.nom.split(' ').where((m) => m.isNotEmpty && !m.toLowerCase().startsWith('dr')).toList();
-    if (mots.isEmpty) return '?';
-    return (mots.first[0] + (mots.length > 1 ? mots.last[0] : '')).toUpperCase();
+    final initiales = mots.isEmpty ? '?' : (mots.first[0] + (mots.length > 1 ? mots.last[0] : '')).toUpperCase();
+    return ColoredBox(
+      color: couleurType(e.type),
+      child: Center(child: Text(initiales, style: TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: hauteur * .34))),
+    );
   }
 
-  Widget _initialesWidget() {
-    final c = couleurType(e.type);
-    return Container(
-      decoration: BoxDecoration(gradient: LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [c.withOpacity(0.75), c])),
-      alignment: Alignment.center,
-      child: Text(_initiales, style: TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: (largeur < hauteur ? largeur : hauteur) * 0.36)),
-    );
+  Widget _facade() => Image.asset(
+        'assets/images/pharmacie_facade.jpg',
+        fit: BoxFit.cover,
+        errorBuilder: (_, __, ___) => CustomPaint(painter: _VitrinePainter()),
+      );
+
+  Widget _portrait(String url) {
+    if (url.startsWith('asset:')) {
+      return Image.asset(url.substring(6), fit: BoxFit.cover, alignment: Alignment.topCenter, errorBuilder: (_, __, ___) => _initialesWidget());
+    }
+    return Image.network(url, fit: BoxFit.cover, alignment: Alignment.topCenter, errorBuilder: (_, __, ___) => _initialesWidget());
   }
 
   @override
   Widget build(BuildContext context) {
     final url = e.type == TypeEtab.pharmacie ? e.photoUrl : e.avatarUrl;
     Widget contenu;
-    if (url != null && url.isNotEmpty) {
-      contenu = Image.network(url, fit: BoxFit.cover, errorBuilder: (_, __, ___) => e.type == TypeEtab.pharmacie ? CustomPaint(painter: _VitrinePainter()) : _initialesWidget());
-    } else if (e.type == TypeEtab.pharmacie) {
-      contenu = CustomPaint(painter: _VitrinePainter());
+    if (e.type == TypeEtab.pharmacie) {
+      contenu = (url != null && url.isNotEmpty)
+          ? Image.network(url, fit: BoxFit.cover, errorBuilder: (_, __, ___) => _facade())
+          : _facade();
     } else {
-      contenu = _initialesWidget();
+      contenu = (url != null && url.isNotEmpty) ? _portrait(url) : _initialesWidget();
     }
     return SizedBox(width: largeur, height: hauteur, child: ClipRRect(borderRadius: BorderRadius.circular(rayon), child: contenu));
   }
@@ -220,3 +229,5 @@ class Section extends StatelessWidget {
         ]),
       );
 }
+
+

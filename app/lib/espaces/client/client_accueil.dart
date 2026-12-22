@@ -26,13 +26,11 @@ class _ClientAccueilState extends State<ClientAccueil> {
           onNotifications: () {
             // page notifications : à créer plus tard
           },
-          onOuvrirEtablissement: (e) {
-            // fiche détail : prochaine étape
-          },
         ),
         PageSanteIa(key: _santeIa, onRechercheDirecte: () => setState(() => _index = 0)),
         const PageRendezVous(),
-        const PageProfil(),
+        // La barre du bas est déjà fournie par cet écran.
+        const PageProfil(afficherBarre: false),
       ];
 
   void _ouvrirScanner() {
@@ -50,7 +48,7 @@ class _ClientAccueilState extends State<ClientAccueil> {
   Widget build(BuildContext context) {
     return Scaffold(
       body: IndexedStack(index: _index, children: _pages),
-      bottomNavigationBar: _barre(),
+      bottomNavigationBar: Center(heightFactor: 1, child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 620), child: _barre())),
     );
   }
 

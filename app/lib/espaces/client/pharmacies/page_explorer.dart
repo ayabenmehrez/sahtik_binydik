@@ -3,38 +3,22 @@ import 'dart:convert';
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
-import 'package:material_ui/material_ui.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:http/http.dart' as http;
 import 'package:maplibre_gl/maplibre_gl.dart';
+import 'package:material_ui/material_ui.dart';
 
-import '../authentification/composants_auth.dart' show authBleu;
 import 'explorer_depot.dart';
+import 'explorer_detail.dart';
 import 'explorer_filtres.dart';
 import 'explorer_modeles.dart';
+import 'explorer_style.dart';
 
-// À remplacer par les couleurs de core/theme.dart quand tu veux les unifier.
-class _C {
-  static const bleu = authBleu;
-  static const bleuFonce = Color(0xFF0B2A8A);
-  static const vert = Color(0xFF22B35E);
-  static const medecin = Color(0xFF4A6CF0);
-  static const infirmier = Color(0xFF1FB6C9);
-  static const texte = Color(0xFF14224D);
-  static const fond = Color(0xFFE9EFFF);
-}
-
-Color _couleur(TypeEtab t) => switch (t) {
-      TypeEtab.pharmacie => _C.vert,
-      TypeEtab.medecin => _C.medecin,
-      TypeEtab.infirmier => _C.infirmier,
-    };
-
-IconData _icone(TypeEtab t) => switch (t) {
-      TypeEtab.pharmacie => Icons.local_pharmacy,
-      TypeEtab.medecin => Icons.medical_services,
-      TypeEtab.infirmier => Icons.vaccines,
-    };
+const _hexType = {
+  TypeEtab.pharmacie: '#1FB36A',
+  TypeEtab.medecin: '#4F6DF5',
+  TypeEtab.infirmier: '#17B3C8',
+};
 
 class PageExplorer extends StatefulWidget {
   const PageExplorer({super.key, this.onProfil, this.onNotifications, this.onOuvrirEtablissement});
@@ -42,7 +26,7 @@ class PageExplorer extends StatefulWidget {
   final VoidCallback? onProfil;
   final VoidCallback? onNotifications;
 
-  /// Appelé quand on touche la flèche de la carte d'un établissement (page détail, à venir).
+  /// Optionnel : remplace l'ouverture de la fiche détail par défaut.
   final void Function(Etablissement)? onOuvrirEtablissement;
 
   @override
@@ -52,12 +36,18 @@ class PageExplorer extends StatefulWidget {
 class _PageExplorerState extends State<PageExplorer> {
   static const _tunis = LatLng(36.8065, 10.1815);
   static const _style = 'https://tiles.openfreemap.org/styles/liberty';
+  static const _zoom = 14.3, _inclinaison = 45.0, _cap = -12.0;
+  static const _tailleNormale = 0.5, _tailleSelection = 0.72;
 
   final _depot = ExplorerDepot();
   final _rechercheCtrl = TextEditingController();
 
   MapLibreMapController? _map;
   bool _styleCharge = false;
+  bool _erreurCarte = false;
+  int _cleCarte = 0;
+  Timer? _delaiCarte;
+  bool _en3D = true;
   LatLng _centre = _tunis;
   LatLng? _moi;
   String _ville = 'Tunis';
@@ -71,8 +61,15 @@ class _PageExplorerState extends State<PageExplorer> {
   bool _chargement = true;
   int _notifs = 0;
   String? _avatar;
+
   final Map<String, Etablissement> _parSymbole = {};
-  Circle? _halo, _point;
+  final Map<String, Symbol> _symboleDe = {};
+  Circle? _halo, _point, _anneau;
+
+  // Les mises à jour de la carte sont mises en file : jamais deux en parallèle.
+  bool _majEnCours = false, _majEncore = false;
+  // Un appui sur un marqueur ne doit pas être pris pour un appui sur la carte vide.
+  DateTime _dernierAppuiMarqueur = DateTime.fromMillisecondsSinceEpoch(0);
 
   @override
   void initState() {
@@ -82,6 +79,7 @@ class _PageExplorerState extends State<PageExplorer> {
 
   @override
   void dispose() {
+    _delaiCarte?.cancel();
     _rechercheCtrl.dispose();
     super.dispose();
   }
@@ -90,20 +88,18 @@ class _PageExplorerState extends State<PageExplorer> {
     _depot.notificationsNonLues().then((n) => mounted ? setState(() => _notifs = n) : null);
     _depot.avatarUrl().then((u) => mounted ? setState(() => _avatar = u) : null);
     _depot.specialites().then((s) => mounted ? setState(() => _specialites = s) : null);
-    await _localiser(deplacer: false);
+    await _localiser(recharger: false);
     await _recharger();
   }
 
   // ---------- Données ----------
 
   Future<void> _recharger() async {
-    setState(() => _chargement = true);
+    if (mounted) setState(() => _chargement = true);
     try {
       _tous = await _depot.charger(lat: _centre.latitude, lng: _centre.longitude);
     } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Impossible de charger les établissements.')));
-      }
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Impossible de charger les établissements.')));
     }
     if (mounted) setState(() => _chargement = false);
     _majMarqueurs();
@@ -113,14 +109,13 @@ class _PageExplorerState extends State<PageExplorer> {
 
   List<Etablissement> get _visibles {
     final q = _rechercheCtrl.text.trim().toLowerCase();
-    final r = _tous.where((e) {
+    return (_tous.where((e) {
       e.distanceKm = distanceEntre(_reference.latitude, _reference.longitude, e.lat, e.lng);
       if (_type != null && e.type != _type) return false;
       if (q.isNotEmpty && !e.nom.toLowerCase().contains(q)) return false;
       return _filtres.accepte(e);
-    }).toList()
+    }).toList())
       ..sort((a, b) => a.distanceKm!.compareTo(b.distanceKm!));
-    return r;
   }
 
   Etablissement? get _pharmacieDeGarde {
@@ -133,66 +128,73 @@ class _PageExplorerState extends State<PageExplorer> {
     return g.first;
   }
 
-  // ---------- Localisation ----------
+  // ---------- Localisation et caméra ----------
 
-  Future<void> _localiser({bool deplacer = true}) async {
+  Future<void> _localiser({bool recharger = true}) async {
     try {
       var p = await Geolocator.checkPermission();
       if (p == LocationPermission.denied) p = await Geolocator.requestPermission();
       if (p == LocationPermission.denied || p == LocationPermission.deniedForever) {
-        if (deplacer && mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Active la localisation pour te situer sur la carte.')));
-        }
+        if (recharger && mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Active la localisation pour te situer sur la carte.')));
         return;
       }
-      final pos = await Geolocator.getCurrentPosition(
-        locationSettings: const LocationSettings(accuracy: LocationAccuracy.high, timeLimit: Duration(seconds: 10)),
-      );
+      final pos = await Geolocator.getCurrentPosition(locationSettings: const LocationSettings(accuracy: LocationAccuracy.high, timeLimit: Duration(seconds: 10)));
       _moi = LatLng(pos.latitude, pos.longitude);
       _centre = _moi!;
       if (mounted) setState(() {});
+      _recentrer();
       _majMoi();
-      if (deplacer) {
-        _map?.animateCamera(CameraUpdate.newLatLngZoom(_moi!, 14));
-        await _recharger();
-      }
-    } catch (_) {
-      // Repli silencieux : on reste sur le centre (Tunis ou ville choisie).
-    }
+      if (recharger) await _recharger();
+    } catch (_) {}
+  }
+
+  void _recentrer({LatLng? cible, double? zoom}) {
+    final c = _map;
+    if (c == null || !_styleCharge) return;
+    c.animateCamera(CameraUpdate.newCameraPosition(CameraPosition(
+      target: cible ?? _reference,
+      zoom: zoom ?? _zoom,
+      tilt: _en3D ? _inclinaison : 0,
+      bearing: _en3D ? _cap : 0,
+    )));
+  }
+
+  void _basculer3D() {
+    setState(() => _en3D = !_en3D);
+    _map?.animateCamera(CameraUpdate.tiltTo(_en3D ? _inclinaison : 0));
+    if (!_en3D) _map?.animateCamera(CameraUpdate.bearingTo(0));
   }
 
   Future<void> _majMoi() async {
     final c = _map;
     if (c == null || !_styleCharge || _moi == null) return;
-    if (_halo != null) await c.removeCircle(_halo!);
-    if (_point != null) await c.removeCircle(_point!);
-    _halo = await c.addCircle(CircleOptions(geometry: _moi!, circleRadius: 26, circleColor: '#1546D6', circleOpacity: 0.18));
-    _point = await c.addCircle(CircleOptions(
-      geometry: _moi!, circleRadius: 8, circleColor: '#1546D6', circleStrokeColor: '#FFFFFF', circleStrokeWidth: 3,
-    ));
+    try {
+      if (_halo != null) await c.removeCircle(_halo!);
+      if (_point != null) await c.removeCircle(_point!);
+      _halo = await c.addCircle(CircleOptions(geometry: _moi!, circleRadius: 30, circleColor: '#1546D6', circleOpacity: 0.16, circleStrokeColor: '#1546D6', circleStrokeWidth: 1, circleStrokeOpacity: 0.35));
+      _point = await c.addCircle(CircleOptions(geometry: _moi!, circleRadius: 8, circleColor: '#1546D6', circleStrokeColor: '#FFFFFF', circleStrokeWidth: 3.5));
+    } catch (_) {}
   }
 
-  // ---------- Carte ----------
+  // ---------- Marqueurs ----------
 
+  /// Marqueur en goutte : dégradé de la couleur du type, anneau blanc et icône.
   Future<Uint8List> _pin(Color c, IconData icone) async {
-    const w = 96.0, h = 124.0, r = 40.0;
+    const w = 108.0, h = 138.0, r = 44.0;
+    const centre = Offset(w / 2, 52);
     final rec = ui.PictureRecorder();
     final cv = Canvas(rec);
-    const centre = Offset(w / 2, w / 2);
     final path = Path()
       ..addOval(Rect.fromCircle(center: centre, radius: r))
-      ..moveTo(w / 2 - 16, w - 14)
+      ..moveTo(w / 2 - 18, 84)
       ..lineTo(w / 2, h - 6)
-      ..lineTo(w / 2 + 16, w - 14)
+      ..lineTo(w / 2 + 18, 84)
       ..close();
-    cv.drawShadow(path, Colors.black87, 4, true);
-    cv.drawPath(path, Paint()..color = c);
-    cv.drawCircle(centre, r, Paint()..color = Colors.white..style = PaintingStyle.stroke..strokeWidth = 5);
+    cv.drawShadow(path, const Color(0xFF0B2A8A), 6, true);
+    cv.drawPath(path, Paint()..shader = ui.Gradient.linear(const Offset(0, 8), const Offset(0, h), [Color.lerp(c, Colors.white, 0.28)!, c]));
+    cv.drawCircle(centre, 33, Paint()..color = Colors.white.withOpacity(0.95)..style = PaintingStyle.stroke..strokeWidth = 3.5);
     final tp = TextPainter(
-      text: TextSpan(
-        text: String.fromCharCode(icone.codePoint),
-        style: TextStyle(fontSize: 44, fontFamily: icone.fontFamily, package: icone.fontPackage, color: Colors.white),
-      ),
+      text: TextSpan(text: String.fromCharCode(icone.codePoint), style: TextStyle(fontSize: 40, fontFamily: icone.fontFamily, package: icone.fontPackage, color: Colors.white)),
       textDirection: TextDirection.ltr,
     )..layout();
     tp.paint(cv, centre - Offset(tp.width / 2, tp.height / 2));
@@ -201,35 +203,106 @@ class _PageExplorerState extends State<PageExplorer> {
     return bd!.buffer.asUint8List();
   }
 
+  /// Oublie tout ce qui appartenait à l'ancienne carte.
+  void _oublierCarte() {
+    _delaiCarte?.cancel();
+    _map = null;
+    _styleCharge = false;
+    _erreurCarte = false;
+    _halo = _point = _anneau = null;
+    _parSymbole.clear();
+    _symboleDe.clear();
+  }
+
   Future<void> _onStyleCharge() async {
-    final c = _map!;
+    final c = _map;
+    if (c == null || !mounted) return;
+    _delaiCarte?.cancel();
+    if (_erreurCarte) setState(() => _erreurCarte = false);
     for (final t in TypeEtab.values) {
-      await c.addImage('pin_${t.name}', await _pin(_couleur(t), _icone(t)));
+      await c.addImage('pin_${t.name}', await _pin(couleurType(t), iconeType(t)));
     }
     _styleCharge = true;
+    _recentrer();
     await _majMarqueurs();
     await _majMoi();
   }
 
+  /// Met à jour les marqueurs, une seule opération à la fois ; si une demande arrive
+  /// pendant le travail, elle est rejouée juste après (évite doublons et marqueurs fantômes).
   Future<void> _majMarqueurs() async {
-    final c = _map;
-    if (c == null || !_styleCharge) return;
-    await c.clearSymbols();
-    _parSymbole.clear();
-    final v = _visibles;
-    if (v.isEmpty) return;
-    final symboles = await c.addSymbols([
-      for (final e in v)
-        SymbolOptions(geometry: LatLng(e.lat, e.lng), iconImage: 'pin_${e.type.name}', iconSize: 0.55, iconAnchor: 'bottom'),
-    ]);
-    for (var i = 0; i < symboles.length; i++) {
-      _parSymbole[symboles[i].id] = v[i];
+    if (_map == null || !_styleCharge) return;
+    if (_majEnCours) {
+      _majEncore = true;
+      return;
+    }
+    _majEnCours = true;
+    try {
+      do {
+        _majEncore = false;
+        await _appliquerMarqueurs();
+      } while (_majEncore);
+    } catch (_) {
+    } finally {
+      _majEnCours = false;
     }
   }
 
-  void _choisir(Etablissement? e, {bool centrer = false}) {
-    setState(() => _sel = e);
-    if (e != null && centrer) _map?.animateCamera(CameraUpdate.newLatLng(LatLng(e.lat, e.lng)));
+  Future<void> _appliquerMarqueurs() async {
+    final c = _map!;
+    await c.clearSymbols();
+    _parSymbole.clear();
+    _symboleDe.clear();
+    _anneau = null;
+    final v = _visibles;
+    if (_sel != null && !v.any((e) => e.id == _sel!.id)) {
+      if (mounted) setState(() => _sel = null);
+    }
+    if (v.isEmpty) return;
+    final symboles = await c.addSymbols([
+      for (final e in v)
+        SymbolOptions(geometry: LatLng(e.lat, e.lng), iconImage: 'pin_${e.type.name}', iconSize: e.id == _sel?.id ? _tailleSelection : _tailleNormale, iconAnchor: 'bottom'),
+    ]);
+    for (var i = 0; i < symboles.length; i++) {
+      _parSymbole[symboles[i].id] = v[i];
+      _symboleDe[v[i].id] = symboles[i];
+    }
+    if (_sel != null) await _majAnneau(_sel!);
+  }
+
+  Future<void> _majAnneau(Etablissement e) async {
+    final c = _map;
+    if (c == null) return;
+    if (_anneau != null) {
+      try {
+        await c.removeCircle(_anneau!);
+      } catch (_) {}
+      _anneau = null;
+    }
+    _anneau = await c.addCircle(CircleOptions(
+      geometry: LatLng(e.lat, e.lng), circleRadius: 34, circleColor: _hexType[e.type]!, circleOpacity: 0.2,
+      circleStrokeColor: _hexType[e.type]!, circleStrokeWidth: 1.5, circleStrokeOpacity: 0.55,
+    ));
+  }
+
+  Future<void> _choisir(Etablissement? e, {bool centrer = false}) async {
+    final ancien = _sel;
+    if (mounted) setState(() => _sel = e);
+    final c = _map;
+    if (c == null) return;
+    try {
+      if (ancien != null && _symboleDe[ancien.id] != null) await c.updateSymbol(_symboleDe[ancien.id]!, const SymbolOptions(iconSize: _tailleNormale));
+      if (e == null) {
+        if (_anneau != null) {
+          await c.removeCircle(_anneau!);
+          _anneau = null;
+        }
+      } else {
+        if (_symboleDe[e.id] != null) await c.updateSymbol(_symboleDe[e.id]!, const SymbolOptions(iconSize: _tailleSelection));
+        await _majAnneau(e);
+        if (centrer) c.animateCamera(CameraUpdate.newLatLng(LatLng(e.lat, e.lng)));
+      }
+    } catch (_) {}
   }
 
   void _aucunChangement() {
@@ -237,17 +310,25 @@ class _PageExplorerState extends State<PageExplorer> {
     _majMarqueurs();
   }
 
-  // ---------- Recherche / ville ----------
+  void _ouvrir(Etablissement e) {
+    if (widget.onOuvrirEtablissement != null) {
+      widget.onOuvrirEtablissement!(e);
+    } else {
+      ouvrirDetail(context, e);
+    }
+  }
+
+  // ---------- Recherche / ville / filtres ----------
 
   Future<void> _soumettreRecherche(String texte) async {
     final q = texte.trim();
     if (q.isEmpty) return;
     final local = _visibles;
     if (local.isNotEmpty) {
+      if (_liste) setState(() => _liste = false);
       _choisir(local.first, centrer: true);
       return;
     }
-    // Aucun établissement de ce nom : on cherche un lieu (Nominatim, à la validation seulement, cahier §13).
     try {
       final r = await http.get(
         Uri.https('nominatim.openstreetmap.org', '/search', {'q': q, 'format': 'json', 'limit': '1', 'countrycodes': 'tn'}),
@@ -255,9 +336,9 @@ class _PageExplorerState extends State<PageExplorer> {
       );
       final l = jsonDecode(r.body) as List;
       if (l.isEmpty) throw Exception('vide');
-      final p = LatLng(double.parse(l[0]['lat']), double.parse(l[0]['lon']));
-      _centre = p;
-      _map?.animateCamera(CameraUpdate.newLatLngZoom(p, 14));
+      _centre = LatLng(double.parse(l[0]['lat']), double.parse(l[0]['lon']));
+      _moi = null;
+      _recentrer(cible: _centre, zoom: 14.5);
       await _recharger();
     } catch (_) {
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Aucun résultat pour cette recherche.')));
@@ -268,16 +349,20 @@ class _PageExplorerState extends State<PageExplorer> {
     final nom = await showModalBottomSheet<String>(
       context: context,
       backgroundColor: Colors.white,
+      isScrollControlled: true,
       shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(28))),
-      builder: (_) => SafeArea(
-        child: ListView(
-          shrinkWrap: true,
-          children: [
-            const Padding(padding: EdgeInsets.all(20), child: Text('Choisir une ville', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800))),
-            for (final n in gouvernorats.keys)
-              ListTile(leading: const Icon(Icons.location_city, color: _C.bleu), title: Text(n), onTap: () => Navigator.pop(context, n)),
-          ],
-        ),
+      builder: (_) => DraggableScrollableSheet(
+        expand: false, initialChildSize: 0.6, maxChildSize: 0.9,
+        builder: (_, ctrl) => ListView(controller: ctrl, children: [
+          const Padding(padding: EdgeInsets.all(20), child: Text('Choisir une ville', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800))),
+          for (final n in gouvernorats.keys)
+            ListTile(
+              leading: Icon(Icons.location_city, color: Palette.bleu),
+              title: Text(n, style: TextStyle(fontWeight: n == _ville ? FontWeight.w900 : FontWeight.w500)),
+              trailing: n == _ville ? Icon(Icons.check, color: Palette.bleu) : null,
+              onTap: () => Navigator.pop(context, n),
+            ),
+        ]),
       ),
     );
     if (nom == null) return;
@@ -285,7 +370,8 @@ class _PageExplorerState extends State<PageExplorer> {
     _ville = nom;
     _centre = LatLng(g[0], g[1]);
     _moi = null;
-    _map?.animateCamera(CameraUpdate.newLatLngZoom(_centre, 13));
+    _sel = null;
+    _recentrer(cible: _centre, zoom: 13.8);
     await _recharger();
   }
 
@@ -299,52 +385,96 @@ class _PageExplorerState extends State<PageExplorer> {
 
   // ---------- UI ----------
 
+  /// Sur grand écran (navigateur), le contenu reste dans une colonne de type téléphone.
+  Widget _colonne(Widget child) => Align(alignment: Alignment.topCenter, child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 620), child: child));
+
   @override
   Widget build(BuildContext context) {
     final garde = _pharmacieDeGarde;
     return Scaffold(
-      backgroundColor: _C.fond,
-      body: Stack(
-        children: [
-          Positioned.fill(child: _liste ? _vueListe() : _vueCarte()),
-          Positioned(top: 0, left: 0, right: 0, child: SafeArea(bottom: false, child: _entete())),
-          if (!_liste)
-            Positioned(
-              right: 16,
-              bottom: 150 + (_sel != null ? 96 : 0),
-              child: Column(children: [
-                _boutonRond(Icons.navigation_outlined, () => _map?.animateCamera(CameraUpdate.bearingTo(0))),
-                const SizedBox(height: 12),
-                _boutonRond(Icons.my_location, () => _localiser()),
-              ]),
-            ),
-          Positioned(
-            left: 16, right: 16, bottom: 12,
-            child: Column(mainAxisSize: MainAxisSize.min, children: [
-              if (!_liste && _sel != null) _carteSelection(_sel!),
-              if (!_liste && _sel != null) const SizedBox(height: 12),
-              _basculeCarteListe(),
-              if (garde != null) ...[const SizedBox(height: 12), _bandeauGarde(garde)],
+      backgroundColor: Palette.fond,
+      body: Stack(children: [
+        Positioned.fill(child: _liste ? _vueListe() : _vueCarte()),
+        if (!_liste) Positioned.fill(child: IgnorePointer(child: _teinte())),
+        Positioned(top: 0, left: 0, right: 0, child: SafeArea(bottom: false, child: _colonne(_entete()))),
+        // Bas de l'écran : boutons de carte, carte de l'établissement, bascule, bandeau de garde.
+        Positioned(
+          left: 0, right: 0, bottom: 12,
+          child: _colonne(Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              if (!_liste)
+                Align(
+                  alignment: Alignment.centerRight,
+                  child: Column(mainAxisSize: MainAxisSize.min, children: [
+                    _boutonRond(Icons.threed_rotation, _basculer3D, plein: _en3D),
+                    const SizedBox(height: 10),
+                    _boutonRond(Icons.my_location, () => _localiser()),
+                    const SizedBox(height: 12),
+                  ]),
+                ),
+              if (!_liste)
+                AnimatedSwitcher(
+                  duration: const Duration(milliseconds: 260),
+                  transitionBuilder: (w, a) => FadeTransition(opacity: a, child: SlideTransition(position: Tween(begin: const Offset(0, 0.25), end: Offset.zero).animate(a), child: w)),
+                  child: _sel == null
+                      ? const SizedBox(key: ValueKey('vide'))
+                      : Padding(key: ValueKey(_sel!.id), padding: const EdgeInsets.only(bottom: 12), child: CarteEtab(_sel!, onTap: () => _ouvrir(_sel!))),
+                ),
+              Center(child: _basculeCarteListe()),
+              if (garde != null && _sel == null) ...[const SizedBox(height: 12), _bandeauGarde(garde)],
             ]),
+          )),
+        ),
+        if (_erreurCarte && !_liste)
+          Center(
+            child: FilledButton.icon(
+              onPressed: () => setState(() {
+                _oublierCarte();
+                _cleCarte++;
+              }),
+              icon: const Icon(Icons.refresh),
+              label: const Text('La carte ne charge pas. Réessayer'),
+            ),
           ),
-          if (_chargement) const Positioned(top: 190, left: 0, right: 0, child: Center(child: CircularProgressIndicator(strokeWidth: 3))),
-        ],
-      ),
+        if (_chargement) const Positioned(top: 210, left: 0, right: 0, child: Center(child: CircularProgressIndicator(strokeWidth: 3))),
+      ]),
     );
   }
 
+  /// Voile bleu pâle : adoucit la carte et fond les bords avec l'interface.
+  Widget _teinte() => Stack(children: [
+        Positioned.fill(child: Container(color: const Color(0x1F5B7CFF))),
+        Positioned.fill(
+          child: DecoratedBox(
+            decoration: const BoxDecoration(
+              gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Color(0xE6E4ECFF), Color(0x00E4ECFF), Color(0x00E4ECFF), Color(0xCCE4ECFF)], stops: [0, 0.26, 0.72, 1]),
+            ),
+          ),
+        ),
+      ]);
+
   Widget _vueCarte() => MapLibreMap(
         styleString: _style,
-        initialCameraPosition: CameraPosition(target: _centre, zoom: 13.5),
+        initialCameraPosition: CameraPosition(target: _reference, zoom: _zoom, tilt: _inclinaison, bearing: _cap),
+        key: ValueKey(_cleCarte),
         onMapCreated: (c) {
+          _oublierCarte();
           _map = c;
+          _delaiCarte = Timer(const Duration(seconds: 15), () {
+            if (mounted && !_styleCharge) setState(() => _erreurCarte = true);
+          });
           c.onSymbolTapped.add((s) {
+            _dernierAppuiMarqueur = DateTime.now();
             final e = _parSymbole[s.id];
             if (e != null) _choisir(e, centrer: true);
           });
         },
         onStyleLoadedCallback: _onStyleCharge,
-        onMapClick: (_, __) => _choisir(null),
+        onMapClick: (_, __) {
+          if (DateTime.now().difference(_dernierAppuiMarqueur).inMilliseconds < 400) return;
+          _choisir(null);
+        },
         compassEnabled: false,
       );
 
@@ -357,10 +487,10 @@ class _PageExplorerState extends State<PageExplorer> {
               padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
               radius: 24,
               child: Row(mainAxisSize: MainAxisSize.min, children: [
-                const Icon(Icons.location_on, color: _C.bleu, size: 20),
+                Icon(Icons.location_on, color: Palette.bleu, size: 20),
                 const SizedBox(width: 6),
-                Text(_ville, style: const TextStyle(fontWeight: FontWeight.w700, color: _C.texte)),
-                const Icon(Icons.keyboard_arrow_down, color: _C.texte),
+                Text(_ville, style: TextStyle(fontWeight: FontWeight.w800, color: Palette.texte)),
+                Icon(Icons.keyboard_arrow_down, color: Palette.texte),
               ]),
             ),
             const Spacer(),
@@ -379,11 +509,15 @@ class _PageExplorerState extends State<PageExplorer> {
             const SizedBox(width: 10),
             GestureDetector(
               onTap: widget.onProfil,
-              child: CircleAvatar(
-                radius: 22,
-                backgroundColor: Colors.white,
-                backgroundImage: _avatar != null ? NetworkImage(_avatar!) : null,
-                child: _avatar == null ? const Icon(Icons.person, color: _C.bleu) : null,
+              child: Container(
+                padding: const EdgeInsets.all(2.5),
+                decoration: BoxDecoration(color: Colors.white, shape: BoxShape.circle, boxShadow: ombre(0.18, 12)),
+                child: CircleAvatar(
+                  radius: 21,
+                  backgroundColor: const Color(0xFFE6EDFF),
+                  backgroundImage: _avatar != null ? NetworkImage(_avatar!) : null,
+                  child: _avatar == null ? Icon(Icons.person, color: Palette.bleu) : null,
+                ),
               ),
             ),
           ]),
@@ -393,18 +527,36 @@ class _PageExplorerState extends State<PageExplorer> {
               child: _verre(
                 radius: 28,
                 padding: const EdgeInsets.symmetric(horizontal: 16),
-                child: TextField(
-                  controller: _rechercheCtrl,
-                  textInputAction: TextInputAction.search,
-                  onChanged: (_) => _aucunChangement(),
-                  onSubmitted: _soumettreRecherche,
-                  decoration: const InputDecoration(
-                    border: InputBorder.none,
-                    hintText: 'Rechercher un établissement…',
-                    hintStyle: TextStyle(color: Colors.black45),
-                    icon: Icon(Icons.search, color: _C.bleu),
+                child: Row(children: [
+                  Icon(Icons.search, color: Palette.bleu),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: TextField(
+                      controller: _rechercheCtrl,
+                      textInputAction: TextInputAction.search,
+                      onChanged: (_) => _aucunChangement(),
+                      onSubmitted: _soumettreRecherche,
+                      decoration: const InputDecoration(
+                        isDense: true,
+                        filled: false,
+                        border: InputBorder.none,
+                        enabledBorder: InputBorder.none,
+                        focusedBorder: InputBorder.none,
+                        contentPadding: EdgeInsets.symmetric(vertical: 17),
+                        hintText: 'Rechercher un établissement…',
+                        hintStyle: TextStyle(color: Colors.black45),
+                      ),
+                    ),
                   ),
-                ),
+                  if (_rechercheCtrl.text.isNotEmpty)
+                    GestureDetector(
+                      onTap: () {
+                        _rechercheCtrl.clear();
+                        _aucunChangement();
+                      },
+                      child: const Icon(Icons.close, size: 20, color: Colors.black38),
+                    ),
+                ]),
               ),
             ),
             const SizedBox(width: 10),
@@ -415,8 +567,8 @@ class _PageExplorerState extends State<PageExplorer> {
                   right: -2, top: -2,
                   child: Container(
                     padding: const EdgeInsets.all(5),
-                    decoration: const BoxDecoration(color: Color(0xFFFFB020), shape: BoxShape.circle),
-                    child: Text('${_filtres.actifs}', style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w800)),
+                    decoration: const BoxDecoration(color: Palette.ambre, shape: BoxShape.circle),
+                    child: Text('${_filtres.actifs}', style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w900)),
                   ),
                 ),
             ]),
@@ -446,63 +598,24 @@ class _PageExplorerState extends State<PageExplorer> {
         child: AnimatedContainer(
           duration: const Duration(milliseconds: 180),
           padding: const EdgeInsets.symmetric(horizontal: 16),
-          decoration: BoxDecoration(
-            color: on ? _C.bleu : Colors.white.withOpacity(0.92),
-            borderRadius: BorderRadius.circular(24),
-            boxShadow: [BoxShadow(color: _C.bleu.withOpacity(0.12), blurRadius: 10, offset: const Offset(0, 3))],
-          ),
+          decoration: BoxDecoration(color: on ? Palette.bleu : Colors.white.withOpacity(0.94), borderRadius: BorderRadius.circular(24), boxShadow: ombre(on ? 0.3 : 0.12, 12)),
           child: Row(children: [
-            Icon(icone, size: 18, color: on ? Colors.white : _C.bleu),
+            Icon(icone, size: 18, color: on ? Colors.white : Palette.bleu),
             const SizedBox(width: 6),
-            Text(label, style: TextStyle(fontWeight: FontWeight.w700, color: on ? Colors.white : _C.texte)),
+            Text(label, style: TextStyle(fontWeight: FontWeight.w800, color: on ? Colors.white : Palette.texte)),
           ]),
         ),
       ),
     );
   }
 
-  Widget _carteSelection(Etablissement e) => _verre(
-        radius: 26,
-        padding: const EdgeInsets.all(12),
-        onTap: () => widget.onOuvrirEtablissement?.call(e),
-        child: Row(children: [
-          _pastille(e, 56),
-          const SizedBox(width: 12),
-          Expanded(child: _infosEtab(e)),
-          const Icon(Icons.chevron_right, color: _C.texte),
-        ]),
-      );
-
-  Widget _pastille(Etablissement e, double s) => Container(
-        width: s, height: s,
-        decoration: BoxDecoration(color: _couleur(e.type).withOpacity(0.14), borderRadius: BorderRadius.circular(16)),
-        child: Icon(_icone(e.type), color: _couleur(e.type), size: s * 0.5),
-      );
-
-  Widget _infosEtab(Etablissement e) {
-    final etat = e.ouvert ? (e.ouvertJusqua != null ? 'Ouvert · ferme à ${e.ouvertJusqua}' : 'Ouvert') : 'Fermé';
-    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      Text(e.nom, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: _C.texte)),
-      if (e.sousTitre != null) Text(e.sousTitre!, style: const TextStyle(color: Colors.black54)),
-      const SizedBox(height: 4),
-      Row(children: [
-        Icon(Icons.circle, size: 9, color: e.ouvert ? _C.vert : Colors.redAccent),
-        const SizedBox(width: 5),
-        Flexible(child: Text(etat, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600))),
-        const SizedBox(width: 10),
-        const Icon(Icons.near_me, size: 13, color: _C.bleu),
-        const SizedBox(width: 3),
-        Text(formatDistance(e.distanceKm), style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600)),
-      ]),
-    ]);
-  }
-
   Widget _basculeCarteListe() => _verre(
-        radius: 28,
+        radius: 30,
         padding: const EdgeInsets.all(4),
         child: Row(mainAxisSize: MainAxisSize.min, children: [
           _segment('Carte', Icons.map_outlined, !_liste, () => setState(() => _liste = false)),
           _segment('Liste', Icons.format_list_bulleted, _liste, () => setState(() {
+                _oublierCarte();
                 _liste = true;
                 _sel = null;
               })),
@@ -513,12 +626,12 @@ class _PageExplorerState extends State<PageExplorer> {
         onTap: tap,
         child: AnimatedContainer(
           duration: const Duration(milliseconds: 180),
-          padding: const EdgeInsets.symmetric(horizontal: 28, vertical: 12),
-          decoration: BoxDecoration(color: on ? _C.bleu : Colors.transparent, borderRadius: BorderRadius.circular(24)),
+          padding: const EdgeInsets.symmetric(horizontal: 30, vertical: 12),
+          decoration: BoxDecoration(color: on ? Palette.bleu : Colors.transparent, borderRadius: BorderRadius.circular(26)),
           child: Row(children: [
-            Icon(i, size: 18, color: on ? Colors.white : _C.texte),
+            Icon(i, size: 18, color: on ? Colors.white : Palette.texte),
             const SizedBox(width: 8),
-            Text(label, style: TextStyle(fontWeight: FontWeight.w700, color: on ? Colors.white : _C.texte)),
+            Text(label, style: TextStyle(fontWeight: FontWeight.w800, color: on ? Colors.white : Palette.texte)),
           ]),
         ),
       );
@@ -527,26 +640,29 @@ class _PageExplorerState extends State<PageExplorer> {
         onTap: () {
           _filtres = _filtres.copie()..deGarde = true;
           _type = TypeEtab.pharmacie;
-          _aucunChangement();
+          _liste = false;
+          setState(() {});
+          _majMarqueurs();
           _choisir(g, centrer: true);
         },
         child: Container(
           padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
           decoration: BoxDecoration(
-            gradient: const LinearGradient(colors: [_C.bleuFonce, _C.bleu]),
-            borderRadius: BorderRadius.circular(26),
-            boxShadow: [BoxShadow(color: _C.bleu.withOpacity(0.35), blurRadius: 16, offset: const Offset(0, 6))],
+            gradient: LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [Palette.bleuFonce, Palette.bleu]),
+            borderRadius: BorderRadius.circular(28),
+            boxShadow: ombre(0.4, 18),
           ),
           child: Row(children: [
-            const Icon(Icons.nightlight_round, color: Color(0xFFFFD54F), size: 34),
+            Container(
+              width: 46, height: 46,
+              decoration: BoxDecoration(color: Colors.white.withOpacity(0.12), shape: BoxShape.circle),
+              child: const Icon(Icons.nightlight_round, color: Color(0xFFFFD54F), size: 28),
+            ),
             const SizedBox(width: 14),
             Expanded(
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 const Text('Pharmacie de garde', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 16)),
-                Text(
-                  g.ouvertJusqua != null ? 'Ouverte jusqu\'à ${g.ouvertJusqua}' : 'Ouverte maintenant',
-                  style: const TextStyle(color: Colors.white70),
-                ),
+                Text(g.ouvertJusqua != null ? 'Ouverte jusqu\'à ${g.ouvertJusqua}' : 'Ouverte maintenant', style: const TextStyle(color: Colors.white70)),
               ]),
             ),
             const Icon(Icons.chevron_right, color: Colors.white),
@@ -560,53 +676,33 @@ class _PageExplorerState extends State<PageExplorer> {
       decoration: const BoxDecoration(gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Color(0xFFDCE6FF), Color(0xFFF3F6FF)])),
       child: v.isEmpty
           ? const Center(child: Padding(padding: EdgeInsets.only(top: 120), child: Text('Aucun résultat avec ces critères.', style: TextStyle(color: Colors.black54))))
-          : ListView.separated(
-              padding: const EdgeInsets.fromLTRB(16, 250, 16, 200),
-              itemCount: v.length,
-              separatorBuilder: (_, __) => const SizedBox(height: 12),
-              itemBuilder: (_, i) {
-                final e = v[i];
-                return _verre(
-                  radius: 24,
-                  padding: const EdgeInsets.all(14),
-                  onTap: () => widget.onOuvrirEtablissement?.call(e),
-                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    Row(children: [_pastille(e, 52), const SizedBox(width: 12), Expanded(child: _infosEtab(e))]),
-                    const SizedBox(height: 10),
-                    Wrap(spacing: 8, runSpacing: 6, children: [
-                      if (e.cnam) _badge('CNAM', Icons.verified_user),
-                      if (e.tpe) _badge('TPE', Icons.credit_card),
-                      if (e.pmr) _badge('PMR', Icons.accessible),
-                      if (e.sansRdv) _badge('Sans RDV', Icons.event_available),
-                      if (e.deGarde) _badge('De garde', Icons.nightlight_round),
-                    ]),
-                  ]),
-                );
-              },
+          : _colonne(
+              ListView.separated(
+                padding: const EdgeInsets.fromLTRB(16, 250, 16, 120),
+                itemCount: v.length,
+                separatorBuilder: (_, __) => const SizedBox(height: 14),
+                itemBuilder: (_, i) {
+                  final e = v[i];
+                  return TweenAnimationBuilder<double>(
+                    key: ValueKey('${e.id}-${_type?.name}'),
+                    tween: Tween(begin: 0, end: 1),
+                    duration: Duration(milliseconds: 320 + 70 * (i > 6 ? 6 : i)),
+                    curve: Curves.easeOutCubic,
+                    builder: (_, t, child) => Opacity(opacity: t, child: Transform.translate(offset: Offset(0, 22 * (1 - t)), child: child)),
+                    child: CarteEtab(e, detaillee: true, onTap: () => _ouvrir(e)),
+                  );
+                },
+              ),
             ),
     );
   }
-
-  Widget _badge(String t, IconData i) => Container(
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-        decoration: BoxDecoration(color: const Color(0xFFEFF3FF), borderRadius: BorderRadius.circular(14)),
-        child: Row(mainAxisSize: MainAxisSize.min, children: [
-          Icon(i, size: 14, color: _C.bleu),
-          const SizedBox(width: 4),
-          Text(t, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: _C.texte)),
-        ]),
-      );
 
   Widget _boutonRond(IconData i, VoidCallback tap, {bool plein = false}) => GestureDetector(
         onTap: tap,
         child: Container(
           width: 48, height: 48,
-          decoration: BoxDecoration(
-            color: plein ? _C.bleu : Colors.white.withOpacity(0.94),
-            shape: BoxShape.circle,
-            boxShadow: [BoxShadow(color: _C.bleu.withOpacity(0.18), blurRadius: 12, offset: const Offset(0, 4))],
-          ),
-          child: Icon(i, color: plein ? Colors.white : _C.bleu),
+          decoration: BoxDecoration(color: plein ? Palette.bleu : Colors.white.withOpacity(0.96), shape: BoxShape.circle, boxShadow: ombre(plein ? 0.35 : 0.18, 12)),
+          child: Icon(i, color: plein ? Colors.white : Palette.bleu),
         ),
       );
 
@@ -615,9 +711,10 @@ class _PageExplorerState extends State<PageExplorer> {
         child: Container(
           padding: padding,
           decoration: BoxDecoration(
-            color: Colors.white.withOpacity(0.94),
+            color: Colors.white.withOpacity(0.95),
             borderRadius: BorderRadius.circular(radius),
-            boxShadow: [BoxShadow(color: _C.bleu.withOpacity(0.15), blurRadius: 18, offset: const Offset(0, 6))],
+            border: Border.all(color: Colors.white.withOpacity(0.7)),
+            boxShadow: ombre(0.16, 20),
           ),
           child: child,
         ),

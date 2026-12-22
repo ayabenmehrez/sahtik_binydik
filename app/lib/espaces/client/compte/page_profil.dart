@@ -2,8 +2,11 @@ import 'package:image_picker/image_picker.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../sante_rendez_vous/page_rendez_vous.dart';
 import 'pages_profil.dart';
+import '../pharmacies/explorer_style.dart' show lancer;
 import 'theme_profil.dart';
+import 'visuel_sante.dart';
 
 class PageProfil extends StatefulWidget {
   const PageProfil({super.key, this.afficherBarre = true, this.onOnglet});
@@ -145,13 +148,14 @@ class _PageProfilState extends State<PageProfil> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: fond,
-      body: FondElegant(
+      backgroundColor: const Color(0xFFF3F6FC),
+      body: DecoratedBox(
+        decoration: const BoxDecoration(color: Color(0xFFF3F6FC)),
         child: SafeArea(
           bottom: false,
           child: Center(
             child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: largeurMax),
+              constraints: const BoxConstraints(maxWidth: 1180),
               child: _chargement
                   ? const Center(child: CircularProgressIndicator())
                   : RefreshIndicator(onRefresh: _charger, child: _contenu()),
@@ -168,206 +172,162 @@ class _PageProfilState extends State<PageProfil> {
     final prenom = (_profil?['prenom'] ?? '') as String;
     final nom = (_profil?['nom'] ?? '') as String;
     final telephone = (_profil?['telephone'] ?? '') as String;
+    final photo = (_profil?['avatar_url'] ?? '') as String;
+    final faits = [prenom, nom, telephone, photo].where((t) => t.isNotEmpty).length;
     final complet = '$prenom $nom'.trim();
-    final utilisateur = db.auth.currentUser;
 
-    return ListView(
-      physics: const AlwaysScrollableScrollPhysics(),
-      padding: const EdgeInsets.fromLTRB(18, 10, 18, 24),
-      children: [
-        Align(
-          alignment: Alignment.centerRight,
-          child: BoutonRond(
-            icone: Icons.settings,
-            aide: 'Paramètres',
-            onPressed: () => _ouvrir(const PageParametres()),
-          ),
-        ),
-        _avatar(prenom, nom),
-        const SizedBox(height: 12),
-        Text(
-          complet.isEmpty ? 'Mon compte' : complet,
-          textAlign: TextAlign.center,
-          style: const TextStyle(
-            fontSize: 23,
-            fontWeight: FontWeight.w900,
-            color: bleuNuit,
-          ),
-        ),
-        Text(
-          telephone.isNotEmpty ? telephone : utilisateur?.email ?? '',
-          textAlign: TextAlign.center,
-          style: const TextStyle(color: bleuNuit, fontSize: 14),
-        ),
-        if (utilisateur?.emailConfirmedAt != null)
-          Center(
-            child: Container(
-              margin: const EdgeInsets.only(top: 10),
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
-              decoration: BoxDecoration(
-                gradient: const LinearGradient(
-                  colors: [Color(0xFFFFE7B0), Color(0xFFFFD27A)],
+    Widget ligne(String img, String titre, Widget page) => ListTile(
+          contentPadding: const EdgeInsets.symmetric(vertical: 4),
+          leading: image3d(img, 34),
+          title: Text(titre, style: const TextStyle(color: bleuNuit, fontWeight: FontWeight.w700)),
+          trailing: const Icon(Icons.chevron_right, color: gris),
+          onTap: () => _ouvrir(page),
+        );
+
+    final identite = _panneau(Column(children: [
+      _avatar(prenom, nom),
+      const SizedBox(height: 14),
+      Text(complet.isEmpty ? 'Mon compte' : complet, textAlign: TextAlign.center, style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w900, color: bleuNuit)),
+      Text(telephone.isNotEmpty ? telephone : db.auth.currentUser?.email ?? '', style: const TextStyle(color: gris)),
+      const SizedBox(height: 18),
+      LinearProgressIndicator(value: faits / 4, minHeight: 8, borderRadius: BorderRadius.circular(8), color: const Color(0xFF16B8A6), backgroundColor: const Color(0xFFE6ECF7)),
+      const SizedBox(height: 6),
+      Text('Profil complété à ${faits * 25} %', style: const TextStyle(color: gris, fontSize: 12)),
+      const Divider(height: 30, color: Color(0xFFEAEFF8)),
+      ligne('calendar', 'Mes activités', const PageActivites()),
+      ligne('stethoscope', 'Modifier mon profil', const PageModifierProfil()),
+      ligne('bell', 'Paramètres', const PageParametres()),
+    ]));
+
+    Widget principal(double l) {
+      final colonnes = l >= 520 ? 3 : 1;
+      final w = (l - 16 * (colonnes - 1)) / colonnes;
+      Widget stat(String img, String titre, int? n, Widget page) => SizedBox(
+            width: w,
+            child: _panneau(
+              Row(children: [
+                image3d(img, 62),
+                const SizedBox(width: 14),
+                Expanded(
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Text(n?.toString() ?? '–', style: const TextStyle(fontSize: 30, fontWeight: FontWeight.w900, color: bleuNuit, height: 1.1)),
+                    Text(titre, style: const TextStyle(color: gris, fontSize: 13)),
+                  ]),
                 ),
-                borderRadius: BorderRadius.circular(30),
-              ),
-              child: const Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(Icons.verified, size: 16, color: Color(0xFF9A6200)),
-                  SizedBox(width: 6),
-                  Text(
-                    'E-mail vérifié',
-                    style: TextStyle(
-                      fontWeight: FontWeight.w800,
-                      color: Color(0xFF6B4300),
-                    ),
-                  ),
-                ],
-              ),
+              ]),
+              onTap: () => _ouvrir(page),
+            ),
+          );
+      return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        ClipRRect(
+          borderRadius: BorderRadius.circular(28),
+          child: VisuelSante(
+            scene: Scene.coeur,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(26, 26, 150, 26),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text(prenom.isEmpty ? 'Bonjour' : 'Bonjour $prenom', style: const TextStyle(color: Colors.white, fontSize: 30, fontWeight: FontWeight.w900)),
+                const SizedBox(height: 6),
+                const Text('Prenez soin de vous, un rendez-vous à la fois.', style: TextStyle(color: Colors.white, fontSize: 15)),
+                const SizedBox(height: 20),
+                FilledButton(
+                  onPressed: () => _ouvrir(const PageRendezVous()),
+                  style: FilledButton.styleFrom(backgroundColor: Colors.white, foregroundColor: const Color(0xFF0B3FC4), minimumSize: const Size(0, 48)),
+                  child: const Text('Prendre un rendez-vous', style: TextStyle(fontWeight: FontWeight.w900)),
+                ),
+              ]),
             ),
           ),
+        ),
         const SizedBox(height: 16),
-        Container(
-          padding: const EdgeInsets.symmetric(vertical: 6),
-          decoration: carte(),
-          child: Row(
-            children: [
-              _stat(_rendezVous, 'Rendez-vous', const PageActivites()),
-              _trait(),
-              _stat(_alertes, 'Alertes', const PageAlertes()),
-              _trait(),
-              _stat(_visites, 'Visites', const PageHistorique()),
-            ],
-          ),
+        Wrap(spacing: 16, runSpacing: 16, children: [
+          stat('calendar', 'Rendez-vous', _rendezVous, const PageActivites()),
+          stat('bell', 'Alertes stock', _alertes, const PageAlertes()),
+          stat('hospital', 'Visites', _visites, const PageHistorique()),
+        ]),
+        const SizedBox(height: 16),
+        _panneau(
+          Row(children: [
+            image3d('ambulance', 76),
+            const SizedBox(width: 16),
+            const Expanded(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text('Urgence médicale', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w900, color: bleuNuit)),
+                Text('SAMU, en Tunisie', style: TextStyle(color: gris)),
+              ]),
+            ),
+            FilledButton.icon(
+              onPressed: () => lancer(context, 'tel:190'),
+              style: FilledButton.styleFrom(backgroundColor: const Color(0xFFD92D3A), foregroundColor: Colors.white),
+              icon: const Icon(Icons.call),
+              label: const Text('190'),
+            ),
+          ]),
         ),
-        const SizedBox(height: 20),
-        const Text(
-          'Mon espace',
-          style: TextStyle(
-            fontSize: 18,
-            fontWeight: FontWeight.w900,
-            color: bleuNuit,
-          ),
-        ),
-        const SizedBox(height: 10),
-        LigneMenu(
-          icone: Icons.calendar_month,
-          titre: 'Mes rendez-vous & réservations',
-          onTap: () => _ouvrir(const PageActivites()),
-        ),
-        LigneMenu(
-          icone: Icons.notifications,
-          titre: 'Mes alertes stock',
-          onTap: () => _ouvrir(const PageAlertes()),
-        ),
-        LigneMenu(
-          icone: Icons.history,
-          titre: 'Historique des visites',
-          onTap: () => _ouvrir(const PageHistorique()),
-        ),
-        LigneMenu(
-          icone: Icons.people,
-          titre: 'Mon profil',
-          onTap: () => _ouvrir(const PageModifierProfil()),
-        ),
-        LigneMenu(
-          icone: Icons.settings,
-          titre: 'Paramètres',
-          onTap: () => _ouvrir(const PageParametres()),
-        ),
-      ],
-    );
+      ]);
+    }
+
+    return LayoutBuilder(builder: (context, box) {
+      final large = box.maxWidth >= 860;
+      return ListView(
+        physics: const AlwaysScrollableScrollPhysics(),
+        padding: EdgeInsets.all(large ? 28 : 16),
+        children: [
+          if (large)
+            Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              SizedBox(width: 320, child: identite),
+              const SizedBox(width: 20),
+              Expanded(child: principal(box.maxWidth - 56 - 340)),
+            ])
+          else ...[principal(box.maxWidth - 32), const SizedBox(height: 16), identite],
+        ],
+      );
+    });
   }
+
+  Widget _panneau(Widget child, {VoidCallback? onTap}) => Material(
+        color: Colors.white,
+        elevation: 3,
+        shadowColor: const Color(0x261B3FA8),
+        borderRadius: BorderRadius.circular(24),
+        child: InkWell(borderRadius: BorderRadius.circular(24), onTap: onTap, child: Padding(padding: const EdgeInsets.all(20), child: child)),
+      );
 
   Widget _avatar(String prenom, String nom) {
     final url = (_profil?['avatar_url'] ?? '') as String;
-    final initiales = [prenom, nom]
-        .where((t) => t.isNotEmpty)
-        .map((t) => t[0].toUpperCase())
-        .join();
-
-    return Center(
-      child: Semantics(
-        button: true,
-        label: 'Changer ma photo',
-        child: GestureDetector(
-          onTap: _changerPhoto,
-          child: Stack(
-            children: [
-              Container(
-                padding: const EdgeInsets.all(4),
-                decoration: carte(rayon: 70),
-                child: CircleAvatar(
-                  radius: 52,
-                  backgroundColor: const Color(0xFFDCE5FF),
-                  foregroundImage:
-                      url.startsWith('http') ? NetworkImage(url) : null,
-                  child: Text(
-                    initiales,
-                    style: const TextStyle(
-                      fontSize: 32,
-                      fontWeight: FontWeight.w800,
-                      color: bleu,
-                    ),
-                  ),
-                ),
-              ),
-              Positioned(
-                right: 0,
-                bottom: 2,
-                child: CircleAvatar(
-                  radius: 17,
-                  backgroundColor: bleu,
-                  child: _envoiPhoto
-                      ? const SizedBox(
-                          width: 16,
-                          height: 16,
-                          child: CircularProgressIndicator(
-                            strokeWidth: 2,
-                            color: Colors.white,
-                          ),
-                        )
-                      : const Icon(
-                          Icons.photo_camera,
-                          size: 17,
-                          color: Colors.white,
-                        ),
-                ),
-              ),
-            ],
+    final initiales = [prenom, nom].where((t) => t.isNotEmpty).map((t) => t[0].toUpperCase()).join();
+    return Semantics(
+      button: true,
+      label: 'Changer ma photo',
+      child: GestureDetector(
+        onTap: _changerPhoto,
+        child: Stack(children: [
+          CircleAvatar(
+            radius: 47,
+            backgroundColor: Colors.white,
+            child: CircleAvatar(
+              radius: 43,
+              backgroundColor: const Color(0xFFDCE5FF),
+              foregroundImage: url.startsWith('http') ? NetworkImage(url) : null,
+              child: Text(initiales, style: const TextStyle(fontSize: 28, fontWeight: FontWeight.w800, color: bleu)),
+            ),
           ),
-        ),
+          Positioned(
+            right: 0,
+            bottom: 0,
+            child: CircleAvatar(
+              radius: 15,
+              backgroundColor: bleuNuit,
+              child: _envoiPhoto
+                  ? const SizedBox(width: 14, height: 14, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
+                  : const Icon(Icons.photo_camera, size: 15, color: Colors.white),
+            ),
+          ),
+        ]),
       ),
     );
   }
 
-  Widget _stat(int? valeur, String libelle, Widget page) {
-    return Expanded(
-      child: InkWell(
-        borderRadius: BorderRadius.circular(16),
-        onTap: () => _ouvrir(page),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: 6),
-          child: Column(
-            children: [
-              Text(
-                valeur?.toString() ?? '–',
-                style: const TextStyle(
-                  fontSize: 21,
-                  fontWeight: FontWeight.w900,
-                  color: bleuNuit,
-                ),
-              ),
-              Text(libelle, style: const TextStyle(color: gris, fontSize: 12)),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _trait() =>
-      Container(width: 1, height: 32, color: const Color(0xFFDDE3F5));
 }
 
 class _Barre extends StatelessWidget {
