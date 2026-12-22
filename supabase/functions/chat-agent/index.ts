@@ -1,193 +1,214 @@
 // deno-lint-ignore-file no-explicit-any
-import { corsHeaders, json, lireCorps } from '../_shared/http.ts';
-import { authentifierClient, consommerQuota } from '../_shared/ia.ts';
-import { appelerGemini } from '../_shared/gemini.ts';
-import { DECLARATIONS, SYSTEME } from './consignes.ts';
+// IA Agent de l'espace Client (cahier client §9).
+//
+// Deux modes, même authentification (JWT client + consentement santé) :
+//
+// 1. mode "discussion" (par défaut) : { messages: [{role:"user"|"model", text}], position?: {latitude, longitude} }
+//    a. détection d'urgence PAR RÈGLES sur le dernier message, avant tout appel au modèle
+//       (réponse immédiate avec le 190, sans consommer de quota) ;
+//    b. quota de 30 requêtes par jour (usage_ia) ;
+//    c. modèle (Gemini, bascule vers le fournisseur secondaire) → sortie JSON validée par schema.ts ;
+//    d. contrôle du texte (garde.ts : ni posologie, ni prix, ni nom), puis le serveur exécute lui-même
+//       l'action choisie (recherche.ts, lecture seule, RLS) et ajoute au message le constat réel ;
+//    e. si les deux fournisseurs échouent : { code: "mode_degrade" } (l'application propose la recherche directe).
+//
+// 2. mode "pharmacies" : { medicaments: [{id, nom?, dci?, sur_ordonnance?}], position, rayon_km?, allergies?: [..] }
+//    Recherche multi-pharmacies d'une liste CONFIRMÉE par le client (après saisie ou scan d'ordonnance),
+//    sans appel au modèle (pas de quota) : pharmacies complètes, répartition, introuvables,
+//    alternatives génériques de même DCI sans substance allergène.
+//
+// Aucun identifiant du compte n'est envoyé au fournisseur d'IA ; aucun message n'est conservé.
+import { corsHeaders, json, lireCorps, proteger } from '../_shared/http.ts';
+import { authentifierClient, consommerQuota, rendreQuota } from '../_shared/ia.ts';
+import type { Tour } from '../_shared/fournisseurs_ia.ts';
+import {
+  detecterUrgence, MESSAGE_URGENCE, MESSAGE_URGENCE_SUICIDE,
+} from '../_shared/urgence.ts';
+import { parlerConversation, type Parler } from '../_shared/langue.ts';
+import { repondre } from './pipeline.ts';
+import { constater, court, executerAction, resumeAnnuaireEnCache, type Position } from './recherche.ts';
+import { analyserPharmacies, contientAllergene, type LigneRecherche } from './analyse.ts';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const court = (x: unknown, n = 80) => String(x ?? '').slice(0, n);
 
-type Position = { lat: number; lon: number } | null;
-type Suggestion = { type: string; id: string; [cle: string]: unknown };
+const PLAFOND = { boites: 5, boites_ordonnance: 9, fenetre_jours: 90, reservations_par_jour: 3 };
 
-function distanceKm(lat1: number, lon1: number, lat2: number, lon2: number): number {
-  const r = (d: number) => (d * Math.PI) / 180;
-  const a = Math.sin(r(lat2 - lat1) / 2) ** 2 +
-    Math.cos(r(lat1)) * Math.cos(r(lat2)) * Math.sin(r(lon2 - lon1) / 2) ** 2;
-  return 2 * 6371 * Math.asin(Math.sqrt(a));
-}
-
-function suggerer(liste: Suggestion[], s: Suggestion) {
-  if (liste.length < 12 && !liste.some((x) => x.type === s.type && x.id === s.id)) liste.push(s);
-}
-
-// Outils en LECTURE SEULE, exécutés avec l'identité du client
-async function executerOutil(
-  nom: string, args: Record<string, unknown>,
-  sb: any, position: Position, suggestions: Suggestion[],
-): Promise<unknown> {
-  try {
-    if (nom === 'rechercher_medicaments') {
-      const texte = court(args.texte, 100).trim();
-      if (texte.length < 2) return { medicaments: [], note: 'texte_trop_court' };
-      const { data, error } = await sb.rpc('rechercher_medicaments', { p_texte: texte });
-      if (error) return { erreur: 'indisponible' };
-      const liste = (data ?? []).slice(0, 8).map((m: any) => ({
-        id: m.id, nom: court(m.nom_commercial), dci: court(m.dci), dosage: court(m.dosage, 40),
-        forme: court(m.forme, 40), sur_ordonnance: m.sur_ordonnance === true,
-      }));
-      for (const m of liste.slice(0, 3)) suggerer(suggestions, { type: 'medicament', ...m });
-      return { medicaments: liste };
-    }
-
-    if (nom === 'chercher_pharmacies') {
-      const ids = Array.isArray(args.medicament_ids)
-        ? args.medicament_ids.filter((x): x is string => typeof x === 'string' && UUID.test(x)).slice(0, 3)
-        : [];
-      if (ids.length === 0) return { erreur: 'medicament_ids_invalides' };
-      if (!position) return { erreur: 'position_requise' };
-      const rayon = Math.min(Math.max(Number(args.rayon_km) || 10, 1), 20);
-      const { data, error } = await sb.rpc('rechercher_pharmacies', {
-        p_medicament_ids: ids, p_latitude: position.lat, p_longitude: position.lon, p_rayon_km: rayon,
-      });
-      if (error) return { erreur: 'indisponible' };
-      const parPharmacie = new Map<string, any>();
-      for (const l of data ?? []) {
-        const p = parPharmacie.get(l.pharmacie_id) ?? {
-          id: l.pharmacie_id, nom: court(l.nom), adresse: court(l.adresse, 120),
-          telephone: court(l.telephone, 30), distance_km: l.distance_km,
-          ouverte: l.ouverte_maintenant === true, produits: [],
-        };
-        p.produits.push({ medicament_id: l.medicament_id, disponibilite: l.disponibilite, prix: l.prix });
-        parPharmacie.set(l.pharmacie_id, p);
-      }
-      const pharmacies = [...parPharmacie.values()]
-        .filter((p) => p.produits.some((x: any) => x.disponibilite !== 'indisponible'))
-        .sort((a, b) => a.distance_km - b.distance_km).slice(0, 6);
-      for (const p of pharmacies) suggerer(suggestions, { type: 'pharmacie', ...p });
-      return pharmacies.length > 0
-        ? { pharmacies }
-        : { pharmacies: [], note: 'aucune_pharmacie_avec_stock_dans_le_rayon' };
-    }
-
-    if (nom === 'chercher_medecins') {
-      let requete = sb.from('annuaire_medecins')
-        .select('id, nom, prenom, specialite, adresse, latitude, longitude, conventionne_cnam, accepte_sans_rendez_vous')
-        .limit(50);
-      const specialite = court(args.specialite, 60).replace(/[%_\\,()]/g, '').trim();
-      if (specialite) requete = requete.ilike('specialite', `%${specialite}%`);
-      const { data, error } = await requete;
-      if (error) return { erreur: 'indisponible' };
-      const medecins = (data ?? []).map((m: any) => ({
-        id: m.id, nom: court(m.nom), prenom: court(m.prenom), specialite: court(m.specialite),
-        adresse: court(m.adresse, 120), conventionne_cnam: m.conventionne_cnam,
-        accepte_sans_rendez_vous: m.accepte_sans_rendez_vous,
-        distance_km: position && m.latitude != null && m.longitude != null
-          ? Math.round(distanceKm(position.lat, position.lon, m.latitude, m.longitude) * 10) / 10 : null,
-      })).sort((a: any, b: any) => (a.distance_km ?? 1e9) - (b.distance_km ?? 1e9)).slice(0, 6);
-      for (const m of medecins) suggerer(suggestions, { type: 'medecin', ...m });
-      return { medecins };
-    }
-
-    if (nom === 'chercher_infirmiers') {
-      if (!position) return { erreur: 'position_requise' };
-      const { data, error } = await sb.rpc('annuaire_infirmiers', {
-        p_latitude: position.lat, p_longitude: position.lon,
-      });
-      if (error) return { erreur: 'indisponible' };
-      const infirmiers = (data ?? [])
-        .filter((i: any) => i.hors_zone === false)
-        .sort((a: any, b: any) => (a.distance_km ?? 1e9) - (b.distance_km ?? 1e9)).slice(0, 6)
-        .map((i: any) => ({
-          id: i.id, nom: court(i.nom), prenom: court(i.prenom), distance_km: i.distance_km,
-          conventionne_cnam: i.conventionne_cnam,
-        }));
-      for (const i of infirmiers) suggerer(suggestions, { type: 'infirmier', ...i });
-      return infirmiers.length > 0 ? { infirmiers } : { infirmiers: [], note: 'aucun_infirmier_dans_la_zone' };
-    }
-
-    return { erreur: 'outil_inconnu' };
-  } catch (e) {
-    console.error('outil', nom, (e as Error).message);
-    return { erreur: 'indisponible' };
-  }
-}
-
-const MSG_INDISPONIBLE = {
-  fr: "Je n'ai pas pu répondre à cette demande. Reformulez ou contactez un pharmacien ou un médecin. En cas d'urgence, appelez le 190.",
-  ar: 'لم أتمكن من الإجابة على طلبك. أعد صياغته أو استشر صيدليًا أو طبيبًا. في حالة الطوارئ اتصل بالرقم 190.',
+const MSG_DEGRADE = {
+  fr: "L'assistant est très sollicité en ce moment. Réessayez dans une minute. Vous pouvez utiliser la recherche directe de médicaments, de médecins et d'infirmiers. En cas d'urgence, appelez le 190.",
+  tn: 'فمّا برشا ضغط على المساعد توّة. عاود جرّب بعد دقيقة. تنجم تستعمل البحث المباشر على الدواء والأطباء والفرملية. كان حاجة استعجالية كلّم 190.',
+  az: "Fama barcha dhaght 3al assistant tawa. 3awed jarreb ba3d d9i9a. Tnajem testa3mel el recherche directe 3al dwe, el tobba wel infirmiers. Ken 7aja esti3jeliya, kallem 190.",
+  ar: 'المساعد مشغول حاليًا. أعد المحاولة بعد دقيقة. يمكنك استعمال البحث المباشر عن الأدوية والأطباء والممرضين. في حالة الطوارئ اتصل بالرقم 190.',
 };
 
-Deno.serve(async (req) => {
+function lirePosition(p: any): Position {
+  const lat = Number(p?.latitude);
+  const lon = Number(p?.longitude);
+  return Number.isFinite(lat) && Number.isFinite(lon) && Math.abs(lat) <= 90 && Math.abs(lon) <= 180
+    && !(lat === 0 && lon === 0) ? { lat, lon } : null;
+}
+
+function lireAllergies(a: any): string[] {
+  if (!Array.isArray(a)) return [];
+  return a.filter((x) => typeof x === 'string').map((x: string) => x.trim().slice(0, 60))
+    .filter((x: string) => x.length >= 3).slice(0, 20);
+}
+
+// ---------- Mode discussion ----------
+
+function reponseUrgence(categorie: string | null | undefined, parler: Parler, restant?: number): Response {
+  const msg = categorie === 'idees_suicidaires' ? MESSAGE_URGENCE_SUICIDE : MESSAGE_URGENCE;
+  return json(200, {
+    code: 'ok', urgence: true, categorie, intention: 'urgence', parler, message: msg[parler],
+    numeros: [{ numero: '190', libelle: 'SAMU' }, { numero: '198', libelle: 'Protection civile' }],
+    resultats: null, mots_cles: [], ...(restant === undefined ? {} : { restant }),
+  });
+}
+
+async function discussion(ctx: any, corps: any): Promise<Response> {
+  let messages = (Array.isArray(corps.messages) ? corps.messages : []).slice(-20).map((m: any) => ({
+    role: m?.role === 'model' ? 'model' : m?.role === 'user' ? 'user' : null,
+    text: typeof m?.text === 'string' ? m.text.trim().slice(0, 2000) : '',
+  }));
+  if (messages.length === 0 || messages.some((m: any) => !m.role || !m.text)) return json(400, { code: 'requete_invalide' });
+  while (messages.length > 0 && messages[0].role !== 'user') messages = messages.slice(1);
+  if (messages.length === 0 || messages[messages.length - 1].role !== 'user') return json(400, { code: 'requete_invalide' });
+
+  const dernier: string = messages[messages.length - 1].text;
+  // Langue et écriture du client, fixées par règles : le modèle ne les choisit pas
+  const parler = parlerConversation(messages.filter((m: any) => m.role === 'user').map((m: any) => m.text));
+  const position = lirePosition(corps.position);
+  const allergies = lireAllergies(corps.allergies);
+
+  // a. Urgence par règles : avant le modèle et sans quota. Le modèle ne peut pas abaisser ce niveau.
+  const u = detecterUrgence(dernier);
+  if (u.urgence) return reponseUrgence(u.categorie, parler);
+
+  // b. Quota
+  const [quota, annuaire] = await Promise.all([consommerQuota(ctx.userId), resumeAnnuaireEnCache(ctx.sb)]);
+  if (quota instanceof Response) return quota;
+
+  // c. Compréhension, puis réponse validée (pipeline.ts). Le modèle connaît l'état réel de l'annuaire.
+  const r = await repondre(messages as Tour[], parler,
+    `${annuaire}\nLocalisation du client : ${position ? 'connue' : 'non partagée'}.`);
+  if (r.type === 'urgence') return reponseUrgence(r.categorie, parler, quota.restant);
+  if (r.type === 'echec') {
+    // Diagnostic sans secret : indique seulement si les fournisseurs sont configurés
+    const diagnostic = !Deno.env.get('GEMINI_API_KEY') && !Deno.env.get('IA_SECOURS_CLE')
+      ? 'aucune_cle_ia_configuree' : 'fournisseurs_ia_en_echec';
+    console.error('mode dégradé', diagnostic);
+    return json(200, { code: 'mode_degrade', diagnostic, message: MSG_DEGRADE[parler], parler, restant: await rendreQuota(ctx.userId, quota.restant) });
+  }
+  const { sortie, retire } = r;
+  if (retire) console.warn('garde : phrase retirée');     // jamais le contenu
+
+  // Le modèle peut ÉLEVER le niveau d'alerte, jamais l'abaisser
+  if (sortie.intention === 'urgence') {
+    // Texte fixe et relu, jamais celui du modèle : le 190 y figure toujours
+    return reponseUrgence('modele', parler, quota.restant);
+  }
+
+  // d. Action en lecture seule
+  const resultats = await executerAction(ctx.sb, sortie.action, position, allergies);
+  const constat = constater(resultats, parler);
+  if (resultats) console.log('recherche', resultats.type, resultats.total ?? resultats.lignes?.length ?? '');
+
+  return json(200, {
+    code: 'ok', urgence: false, intention: sortie.intention, langue: sortie.langue, parler,
+    message: constat ? `${sortie.message}\n\n${constat}` : sortie.message,
+    reformulation: sortie.reformulation, question: sortie.question,
+    points: sortie.points, signes_alerte: sortie.signes_alerte, reponses_rapides: sortie.reponses_rapides,
+    resultats, mots_cles: sortie.mots_cles, restant: quota.restant,
+  });
+}
+
+// ---------- Mode pharmacies (sans modèle) ----------
+
+async function pharmacies(ctx: any, corps: any): Promise<Response> {
+  const position = lirePosition(corps.position);
+  if (!position) return json(400, { code: 'position_requise' });
+  const allergies = lireAllergies(corps.allergies);
+  const rayon = Math.min(Math.max(Number(corps.rayon_km) || 10, 1), 20);
+
+  const demandes = (Array.isArray(corps.medicaments) ? corps.medicaments : [])
+    .filter((m: any) => typeof m?.id === 'string' && UUID.test(m.id))
+    .map((m: any) => ({ id: m.id as string, nom: court(m.nom), dci: court(m.dci), sur_ordonnance: m.sur_ordonnance === true }));
+  const ids: string[] = [...new Set<string>(demandes.map((m: any) => m.id))];
+  if (ids.length < 1 || ids.length > 10) return json(400, { code: 'medicaments_invalides' });
+
+  const { data, error } = await ctx.sb.rpc('rechercher_pharmacies', {
+    p_medicament_ids: ids, p_latitude: position.lat, p_longitude: position.lon, p_rayon_km: rayon,
+  });
+  if (error) {
+    console.error('rechercher_pharmacies', error.message);
+    return json(502, { code: 'recherche_indisponible' });
+  }
+  const analyse = analyserPharmacies((data ?? []) as LigneRecherche[], ids);
+
+  // Alternatives génériques (même DCI) pour les médicaments introuvables, sans substance allergène
+  const alternatives: any[] = [];
+  const candidats: { pour: string; m: any }[] = [];
+  const recherches = await Promise.all(analyse.introuvables.map(async (id: string) => {
+    const d = demandes.find((x: any) => x.id === id);
+    if (!d?.dci || d.dci.length < 3 || contientAllergene(d.dci, allergies)) return null;
+    const { data: memes } = await ctx.sb.rpc('rechercher_medicaments', { p_texte: d.dci });
+    return { id, d, memes };
+  }));
+  for (const x of recherches) {
+    if (!x) continue;
+    const { id, d, memes } = x;
+    for (const m of (memes ?? [])) {
+      if (m.id === id || ids.includes(m.id)) continue;
+      if (String(m.dci ?? '').toLowerCase().trim() !== d.dci.toLowerCase().trim()) continue;
+      if (contientAllergene(m.dci, allergies)) continue;
+      if (candidats.filter((c) => c.pour === id).length >= 2) break;
+      candidats.push({ pour: id, m });
+    }
+  }
+  if (candidats.length > 0) {
+    const altIds = candidats.slice(0, 10).map((c) => c.m.id);
+    const { data: lignesAlt } = await ctx.sb.rpc('rechercher_pharmacies', {
+      p_medicament_ids: altIds, p_latitude: position.lat, p_longitude: position.lon, p_rayon_km: rayon,
+    });
+    for (const c of candidats.slice(0, 10)) {
+      const ph = ((lignesAlt ?? []) as LigneRecherche[])
+        .filter((l) => l.medicament_id === c.m.id && l.disponibilite !== 'indisponible')
+        .sort((a, b) => a.distance_km - b.distance_km).slice(0, 3)
+        .map((l) => ({
+          id: l.pharmacie_id, nom: court(l.nom), distance_km: l.distance_km, ouverte: l.ouverte_maintenant === true,
+          disponibilite: l.disponibilite, prix: l.prix === null ? null : Number(l.prix),
+        }));
+      if (ph.length === 0) continue;
+      alternatives.push({
+        pour_medicament_id: c.pour,
+        medicament: {
+          id: c.m.id, nom: court(c.m.nom_commercial), dci: court(c.m.dci), dosage: court(c.m.dosage, 40),
+          forme: court(c.m.forme, 40), sur_ordonnance: c.m.sur_ordonnance === true,
+        },
+        pharmacies: ph,
+      });
+    }
+  }
+
+  return json(200, {
+    code: 'ok', type: 'pharmacies', rayon_km: rayon,
+    medicaments: demandes.map((d: any) => ({ ...d, allergie_signalee: contientAllergene(d.dci, allergies) })),
+    ...analyse, alternatives, plafond: PLAFOND,
+    avertissement_generique: alternatives.length > 0
+      ? 'Toute substitution par un générique doit être vérifiée auprès de votre pharmacien ou de votre médecin.' : null,
+  });
+}
+
+Deno.serve(proteger(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: corsHeaders });
   if (req.method !== 'POST') return json(405, { code: 'methode_non_autorisee' });
 
   const ctx = await authentifierClient(req);
   if (ctx instanceof Response) return ctx;
 
-  // Validation de la requête : 20 messages au plus, 2000 caractères chacun, le dernier vient de l'utilisateur
   const corps = (await lireCorps(req, 60_000)) as any;
-  if (!corps || !Array.isArray(corps.messages)) return json(400, { code: 'requete_invalide' });
-  let messages = corps.messages.slice(-20).map((m: any) => ({
-    role: m?.role === 'model' ? 'model' : m?.role === 'user' ? 'user' : null,
-    text: typeof m?.text === 'string' ? m.text.trim().slice(0, 2000) : '',
-  }));
-  if (messages.some((m: any) => !m.role || !m.text)) return json(400, { code: 'requete_invalide' });
-  while (messages.length > 0 && messages[0].role !== 'user') messages = messages.slice(1);
-  if (messages.length === 0 || messages[messages.length - 1].role !== 'user') {
-    return json(400, { code: 'requete_invalide' });
-  }
-  const lat = Number(corps.position?.latitude);
-  const lon = Number(corps.position?.longitude);
-  const position: Position =
-    Number.isFinite(lat) && Number.isFinite(lon) && Math.abs(lat) <= 90 && Math.abs(lon) <= 180
-      ? { lat, lon } : null;
+  if (!corps || typeof corps !== 'object') return json(400, { code: 'requete_invalide' });
 
-  const quota = await consommerQuota(ctx.userId);
-  if (quota instanceof Response) return quota;
-
-  const contents: any[] = messages.map((m: any) => ({ role: m.role, parts: [{ text: m.text }] }));
-  const suggestions: Suggestion[] = [];
-  let reponse = '';
-
-  for (let tour = 0; tour < 5; tour++) {
-    const r = await appelerGemini({
-      systemInstruction: { parts: [{ text: SYSTEME }] },
-      contents,
-      tools: [{ functionDeclarations: DECLARATIONS }],
-      generationConfig: { temperature: 0.3, maxOutputTokens: 1024 },
-    });
-    if (!r.ok) return json(502, { code: 'ia_indisponible' });
-
-    const candidat = r.data?.candidates?.[0];
-    const parties: any[] | undefined = candidat?.content?.parts;
-    if (!parties) break;                                   // réponse bloquée ou vide
-
-    const appels = parties.filter((p) => p.functionCall);
-    if (appels.length === 0) {
-      reponse = parties.filter((p) => typeof p.text === 'string' && !p.thought)
-        .map((p) => p.text).join('').trim();
-      break;
-    }
-    contents.push(candidat.content);                       // conservé tel quel (signatures de réflexion)
-    const resultats: any[] = [];
-    for (const p of appels) {
-      const resultat = await executerOutil(
-        p.functionCall.name, p.functionCall.args ?? {}, ctx.sb, position, suggestions,
-      );
-      resultats.push({
-        functionResponse: {
-          name: p.functionCall.name,
-          ...(p.functionCall.id ? { id: p.functionCall.id } : {}),
-          response: { result: resultat },
-        },
-      });
-    }
-    contents.push({ role: 'user', parts: resultats });
-  }
-
-  if (!reponse) reponse = MSG_INDISPONIBLE[ctx.langue];
-  return json(200, {
-    code: 'ok', reponse: reponse.slice(0, 2500), suggestions, restant: quota.restant,
-  });
-});
+  if (corps.mode === 'pharmacies') return await pharmacies(ctx, corps);
+  if (corps.mode === undefined || corps.mode === 'discussion') return await discussion(ctx, corps);
+  return json(400, { code: 'mode_inconnu' });
+}));

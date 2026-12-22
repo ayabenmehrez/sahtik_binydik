@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
@@ -15,12 +16,17 @@ class Correspondance {
 
 /// Une ligne de l'ordonnance, avec le choix du client parmi les correspondances.
 class LigneOrdonnance {
-  LigneOrdonnance({required this.lu, this.dosage, this.forme, this.quantite, this.correspondances = const []}) {
-    if (correspondances.isNotEmpty) choix = correspondances.first;
+  LigneOrdonnance({required this.lu, this.dosage, this.forme, this.quantite, this.correspondances = const [], this.dosageAVerifier = false, this.substance}) {
+    // Dosage lu absent du catalogue : aucun choix d'office, le client décide
+    if (correspondances.isNotEmpty && !dosageAVerifier) choix = correspondances.first;
   }
   final String lu;
   final String? dosage, forme, quantite;
   final List<Correspondance> correspondances;
+  final bool dosageAVerifier;
+
+  /// Renseignée si la marque est absente du catalogue : produits de même substance active (DCI).
+  final String? substance;
   Correspondance? choix;
 
   String get affichage => choix?.libelle ?? lu;
@@ -58,7 +64,7 @@ class ScanOrdonnanceService {
     return null;
   }
 
-  Future<ResultatScan> analyser(Uint8List image) async {
+  Future<ResultatScan> analyser(Uint8List image, {List<String> allergies = const []}) async {
     if (utiliserMock) {
       await Future.delayed(const Duration(seconds: 3));
       return ResultatScan(lisible: true, restant: 29, avertissement: 'Lecture automatique à vérifier.', lignes: [
@@ -80,7 +86,8 @@ class ScanOrdonnanceService {
 
     try {
       final r = await Supabase.instance.client.functions
-          .invoke('scan-prescription', body: {'mime_type': mime, 'image_base64': b64});
+          .invoke('scan-prescription', body: {'mime_type': mime, 'image_base64': b64, 'allergies': allergies})
+          .timeout(const Duration(seconds: 80));
       final d = r.data;
       if (d is! Map) throw ScanException('Réponse inattendue du serveur.');
       if (d['lisible'] != true) {
@@ -104,6 +111,8 @@ class ScanOrdonnanceService {
           forme: lu['forme']?.toString(),
           quantite: lu['quantite']?.toString(),
           correspondances: corr,
+          dosageAVerifier: m['dosage_a_verifier'] == true,
+          substance: m['par_substance'] == true ? m['dci_recherchee']?.toString() : null,
         );
       }).toList();
       return ResultatScan(
@@ -112,6 +121,8 @@ class ScanOrdonnanceService {
         avertissement: d['avertissement']?.toString(),
         restant: (d['restant'] as num?)?.toInt(),
       );
+    } on TimeoutException {
+      throw ScanException('L\'analyse prend trop de temps. Réessaie dans un instant.');
     } on FunctionException catch (e) {
       final code = e.details is Map ? (e.details as Map)['code']?.toString() : null;
       if (e.status == 429) throw ScanException('Limite quotidienne d\'analyses atteinte. Réessaie demain.');

@@ -9,6 +9,7 @@ import 'package:image_picker/image_picker.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../authentification/composants_auth.dart' show authBleu;
+import 'agent_service.dart';
 import 'scan_ordonnance_service.dart';
 
 const _marine = Color(0xFF061440);
@@ -28,6 +29,7 @@ class PageScanner extends StatefulWidget {
 class _PageScannerState extends State<PageScanner> with SingleTickerProviderStateMixin {
   final _db = Supabase.instance.client;
   final _service = ScanOrdonnanceService();
+  final _agent = AgentService();
   late final AnimationController _ligne =
       AnimationController(vsync: this, duration: const Duration(milliseconds: 2400))..repeat(reverse: true);
 
@@ -62,7 +64,10 @@ class _PageScannerState extends State<PageScanner> with SingleTickerProviderStat
       final cam = cams.firstWhere((c) => c.lensDirection == CameraLensDirection.back, orElse: () => cams.first);
       final ctrl = CameraController(cam, ResolutionPreset.high, enableAudio: false);
       await ctrl.initialize();
-      if (!mounted) return;
+      if (!mounted) {
+        await ctrl.dispose();
+        return;
+      }
       setState(() => _cam = ctrl);
     } catch (_) {
       if (mounted) setState(() => _cameraKo = true);
@@ -87,7 +92,9 @@ class _PageScannerState extends State<PageScanner> with SingleTickerProviderStat
         content: const Text(
           'Ton ordonnance sera envoyée à un fournisseur d\'intelligence artificielle pour en lire les médicaments. '
           'Elle contient des données de santé et des noms (patient, médecin).\n\n'
-          'HealthConnect ne conserve aucune image : l\'analyse se fait en mémoire.\n\n'
+          'HealthConnect ne conserve aucune image : l\'analyse se fait en mémoire. '
+          'Avec l\'offre gratuite utilisée pendant les essais, Google peut utiliser l\'image pour améliorer ses produits : '
+          'cache les noms avant de scanner.\n\n'
           'J\'accepte le traitement de mes données de santé (loi n° 2004-63).',
         ),
         actions: [
@@ -117,7 +124,7 @@ class _PageScannerState extends State<PageScanner> with SingleTickerProviderStat
     if (c == null) return;
     try {
       await c.setFlashMode(_torche ? FlashMode.off : FlashMode.torch);
-      setState(() => _torche = !_torche);
+      if (mounted) setState(() => _torche = !_torche);
     } catch (_) {
       _message('Le flash n\'est pas disponible sur cet appareil.');
     }
@@ -146,7 +153,7 @@ class _PageScannerState extends State<PageScanner> with SingleTickerProviderStat
       _analyse = true;
     });
     try {
-      final res = await _service.analyser(octets);
+      final res = await _service.analyser(octets, allergies: await _agent.allergies());
       if (!mounted) return;
       setState(() => _analyse = false);
       if (!res.lisible) {
@@ -405,6 +412,18 @@ class _FeuilleResultatState extends State<_FeuilleResultat> {
         ]),
         if (l.detail.isNotEmpty) Text('Lu : ${l.detail}', style: const TextStyle(color: Colors.black54, fontSize: 12.5)),
         const SizedBox(height: 6),
+        if (l.substance != null)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 6),
+            child: Text('Marque absente du catalogue. Même substance (${l.substance}), à faire vérifier par le pharmacien :',
+                style: const TextStyle(color: Color(0xFFB26A00), fontSize: 12.5)),
+          )
+        else if (l.dosageAVerifier && l.choix == null)
+          const Padding(
+            padding: EdgeInsets.only(bottom: 6),
+            child: Text('Le dosage lu n\'est pas au catalogue. Choisis seulement si un produit correspond à ton ordonnance :',
+                style: TextStyle(color: Color(0xFFB26A00), fontSize: 12.5)),
+          ),
         if (l.correspondances.isEmpty)
           const Text('Non trouvé dans le catalogue. Tu pourras créer une alerte « Prévenez-moi ».',
               style: TextStyle(color: Color(0xFFB26A00), fontSize: 12.5))

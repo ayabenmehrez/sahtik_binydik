@@ -45,3 +45,19 @@ export async function consommerQuota(userId: string): Promise<{ restant: number 
   if (u.code !== 'ok') return json(403, { code: u.code });
   return { restant: u.restant ?? 0 };
 }
+
+// Aucun modèle n'a répondu : la question n'est pas décomptée au client. Renvoie le nouveau nombre restant.
+export async function rendreQuota(userId: string, restant: number): Promise<number> {
+  try {
+    const { data } = await admin.from('usage_ia').select('jour, nb_requetes').eq('client_id', userId)
+      .order('jour', { ascending: false }).limit(1).maybeSingle();
+    if (!data || data.nb_requetes < 1) return restant;
+    // Condition sur l'ancienne valeur : une autre question envoyée en même temps n'est pas effacée
+    const { data: maj, error } = await admin.from('usage_ia').update({ nb_requetes: data.nb_requetes - 1 })
+      .eq('client_id', userId).eq('jour', data.jour).eq('nb_requetes', data.nb_requetes).select('jour');
+    if (error) console.error('rendreQuota', error.message);
+    return !error && maj?.length ? restant + 1 : restant;
+  } catch {
+    return restant;
+  }
+}

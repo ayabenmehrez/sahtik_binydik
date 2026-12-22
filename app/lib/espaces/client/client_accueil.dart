@@ -18,6 +18,7 @@ class ClientAccueil extends StatefulWidget {
 
 class _ClientAccueilState extends State<ClientAccueil> {
   int _index = 0;
+  final _santeIa = GlobalKey<PageSanteIaState>();
 
   List<Widget> get _pages => [
         PageExplorer(
@@ -29,14 +30,20 @@ class _ClientAccueilState extends State<ClientAccueil> {
             // fiche détail : prochaine étape
           },
         ),
-        const PageSanteIa(),
+        PageSanteIa(key: _santeIa, onRechercheDirecte: () => setState(() => _index = 0)),
         const PageRendezVous(),
         const PageProfil(),
       ];
 
   void _ouvrirScanner() {
-    Navigator.of(context)
-        .push(MaterialPageRoute(builder: (_) => const PageScanner()));
+    // L'ordonnance vérifiée est transmise à l'assistant, qui cherche dans les pharmacies
+    Navigator.of(context).push(MaterialPageRoute(
+      builder: (ctx) => PageScanner(onConfirmer: (lignes) {
+        Navigator.of(ctx).pop();
+        setState(() => _index = 1);
+        _santeIa.currentState?.traiterOrdonnance(lignes);
+      }),
+    ));
   }
 
   @override
