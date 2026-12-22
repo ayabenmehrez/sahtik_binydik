@@ -2,6 +2,8 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import 'visuel_sante.dart';
+
 const bleu = Color(0xFF0B5CF0);
 const bleuNuit = Color(0xFF0A1F5C);
 const gris = Color(0xFF6B7598);
@@ -106,12 +108,13 @@ class _Decor extends CustomPainter {
   bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
 }
 
-/// Gabarit des sous-pages : même fond, même en-tête.
+/// Gabarit des sous-pages : bannière pleine largeur, contenu dans un panneau centré.
 class PageElegante extends StatelessWidget {
-  const PageElegante({super.key, required this.titre, required this.child});
+  const PageElegante({super.key, required this.titre, required this.child, this.largeur = 1100});
 
   final String titre;
   final Widget child;
+  final double largeur;
 
   @override
   Widget build(BuildContext context) {
@@ -120,44 +123,37 @@ class PageElegante extends StatelessWidget {
       data: theme.copyWith(colorScheme: ColorScheme.fromSeed(seedColor: bleu)),
       child: Scaffold(
         backgroundColor: fond,
-        body: FondElegant(
-          child: SafeArea(
+        body: Stack(children: [
+          const SizedBox(height: 230, width: double.infinity, child: VisuelSante(scene: Scene.coeur, child: SizedBox.expand())),
+          SafeArea(
             child: Center(
               child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: largeurMax),
-                child: Column(
-                  children: [
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(16, 10, 16, 6),
-                      child: Row(
-                        children: [
-                          BoutonRond(
-                            icone: Icons.arrow_back_ios_new,
-                            aide: 'Retour',
-                            onPressed: () => Navigator.of(context).pop(),
-                          ),
-                          Expanded(
-                            child: Text(
-                              titre,
-                              textAlign: TextAlign.center,
-                              style: const TextStyle(
-                                fontSize: 18,
-                                fontWeight: FontWeight.w800,
-                                color: bleuNuit,
-                              ),
-                            ),
-                          ),
-                          const SizedBox(width: 48),
-                        ],
+                constraints: BoxConstraints(maxWidth: largeur),
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(14, 14, 14, 14),
+                  child: Column(children: [
+                    Row(children: [
+                      BoutonRond(icone: Icons.arrow_back, aide: 'Retour', onPressed: () => Navigator.of(context).pop()),
+                      const SizedBox(width: 16),
+                      Expanded(child: Text(titre, style: const TextStyle(fontSize: 30, fontWeight: FontWeight.w900, color: Colors.white, letterSpacing: -.5))),
+                    ]),
+                    const SizedBox(height: 26),
+                    Expanded(
+                      child: Material(
+                        color: const Color(0xFFF7F9FF),
+                        elevation: 10,
+                        shadowColor: const Color(0x401B3FA8),
+                        borderRadius: BorderRadius.circular(30),
+                        clipBehavior: Clip.antiAlias,
+                        child: child,
                       ),
                     ),
-                    Expanded(child: child),
-                  ],
+                  ]),
                 ),
               ),
             ),
           ),
-        ),
+        ]),
       ),
     );
   }

@@ -1,38 +1,45 @@
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'explorer_modeles.dart';
 
-/// Accès aux données de la page Explorer et des fiches.
+/// Accès aux données de l'Explorer et des fiches détail.
 ///
-/// ⚠️ Tant que [utiliserMock] est true, des données de démonstration sont
-/// affichées (pour valider le design). Pour brancher le vrai backend, il faut
-/// les signatures exactes des fonctions (guide §0 règle 1 et §9.1) et les
-/// colonnes des tables (inventaire_colonnes.csv).
+/// [utiliserMock] = true : la LISTE des établissements est fictive (design).
+/// Les fonctions publiques de recherche (pharmacies, annuaire_medecins,
+/// annuaire_infirmiers) n'ont pas de signature connue : exécuter la requête du
+/// guide §9.1 et la coller dans la conversation pour les brancher.
+///
+/// Les FICHES détail lisent déjà les vraies tables connues (colonnes du récap v13) :
+/// horaire_pharmacie, garde_pharmacie, qualification_medecin, horaire_travail.
 class ExplorerDepot {
   static const bool utiliserMock = true;
 
   final SupabaseClient _db = Supabase.instance.client;
 
+  /// Photo de profil d'un médecin / infirmier = `profiles.avatar_url`, définie dans son propre espace.
+  /// La valeur peut être une URL complète ou un chemin dans le stockage.
+  /// ⚠️ À VÉRIFIER : nom du bucket des photos de profil (aucun bucket public de photos
+  /// n'est décrit dans les documents ; seul `documents-patients`, privé, est cité).
+  static const String bucketAvatars = 'avatars';
+
+  String? urlAvatar(String? valeur) {
+    if (valeur == null || valeur.isEmpty) return null;
+    if (valeur.startsWith('http')) return valeur;
+    return _db.storage.from(bucketAvatars).getPublicUrl(valeur);
+  }
+
   Future<List<Etablissement>> charger({required double lat, required double lng}) async {
     if (utiliserMock) return _mock(lat, lng);
-
-    // À BRANCHER (noms issus du récap v13, paramètres À VÉRIFIER) :
-    //  - pharmacies : vue/fonction publique des pharmacies + horaire_pharmacie + garde_pharmacie
-    //  - médecins   : vue annuaire_medecins (+ plages pour « disponible maintenant »)
-    //  - infirmiers : fonction annuaire_infirmiers (position du client en paramètre)
-    //  - visiteur   : fonction carte_publique (latitude, longitude, rayon) -> type + position seulement
-    // Chaque Etablissement doit recevoir : horaires, qualifications, soins, présentation, avatarUrl…
+    // À BRANCHER : vue/fonction publique des pharmacies, annuaire_medecins, annuaire_infirmiers.
+    // Colonnes à remplir : voir Etablissement (avatarUrl = profiles.avatar_url, whatsapp = profiles.whatsapp…).
     throw UnimplementedError('Brancher les fonctions de recherche');
   }
 
   Future<List<String>> specialites() async {
-    if (utiliserMock) {
-      return ['Généraliste', 'Dermatologue', 'Pédiatre', 'Cardiologue', 'Gynécologue'];
-    }
+    if (utiliserMock) return ['Généraliste', 'Dermatologue', 'Pédiatre', 'Cardiologue', 'Gynécologue'];
     final r = await _db.from('specialite').select('nom').order('nom');
     return (r as List).map((e) => e['nom'] as String).toList();
   }
 
-  /// `compter_notifications_non_lues` existe (guide §5, migration 20) ; sa signature exacte est à vérifier.
   Future<int> notificationsNonLues() async {
     if (utiliserMock) return 2;
     try {
@@ -54,70 +61,113 @@ class ExplorerDepot {
     }
   }
 
+  // ---------- Fiches détail ----------
+
+  Future<List<HoraireJour>> horairesPharmacie(String id) async {
+    if (utiliserMock) return _horairesMock();
+    try {
+      final r = await _db.from('horaire_pharmacie').select('jour, heure_debut, heure_fin, ferme').eq('pharmacie_id', id).order('jour').order('heure_debut');
+      return (r as List)
+          .map((m) => HoraireJour(jour: m['jour'] as int, debut: hhmm(m['heure_debut']?.toString()), fin: hhmm(m['heure_fin']?.toString()), ferme: m['ferme'] == true))
+          .toList();
+    } catch (_) {
+      return [];
+    }
+  }
+
+  Future<List<PeriodeGarde>> gardes(String id) async {
+    if (utiliserMock) return [];
+    try {
+      final r = await _db
+          .from('garde_pharmacie')
+          .select('debut, fin')
+          .eq('pharmacie_id', id)
+          .gte('fin', DateTime.now().toUtc().toIso8601String())
+          .order('debut')
+          .limit(5);
+      return (r as List).map((m) => PeriodeGarde(DateTime.parse(m['debut']), DateTime.parse(m['fin']))).toList();
+    } catch (_) {
+      return [];
+    }
+  }
+
+  Future<List<Qualification>> qualifications(String medecinId) async {
+    if (utiliserMock) {
+      return [
+        Qualification('Doctorat en médecine', etablissement: 'Faculté de Médecine de Tunis', annee: 2012),
+        Qualification('Spécialisation en médecine générale', etablissement: 'CHU Charles Nicolle', annee: 2016),
+      ];
+    }
+    try {
+      final r = await _db.from('qualification_medecin').select('intitule, etablissement, annee').eq('medecin_id', medecinId).order('annee', ascending: false);
+      return (r as List).map((m) => Qualification(m['intitule'] as String, etablissement: m['etablissement'] as String?, annee: m['annee'] as int?)).toList();
+    } catch (_) {
+      return [];
+    }
+  }
+
+  Future<List<HoraireJour>> horairesTravail(String proId) async {
+    if (utiliserMock) {
+      return [
+        for (var j = 1; j <= 5; j++) HoraireJour(jour: j, debut: '09:00', fin: '17:00', mode: 'sur_rendez_vous'),
+        HoraireJour(jour: 6, debut: '09:00', fin: '12:00', mode: 'sans_rendez_vous'),
+      ];
+    }
+    try {
+      final r = await _db.from('horaire_travail').select('jour, heure_debut, heure_fin, mode').eq('professionnel_id', proId).order('jour').order('heure_debut');
+      return (r as List)
+          .map((m) => HoraireJour(jour: m['jour'] as int, debut: hhmm(m['heure_debut']?.toString()), fin: hhmm(m['heure_fin']?.toString()), mode: m['mode'] as String?))
+          .toList();
+    } catch (_) {
+      return [];
+    }
+  }
+
   // ---------- Données de démonstration ----------
 
-  List<HoraireJour> _semaine({
-    String d = '08:00',
-    String f = '22:00',
-    String sd = '08:00',
-    String sf = '20:00',
-    String? dd = '09:00',
-    String? df = '18:00',
-  }) =>
-      [
-        for (var j = 1; j <= 5; j++) HoraireJour(jour: j, debut: d, fin: f),
-        HoraireJour(jour: 6, debut: sd, fin: sf),
-        dd == null ? HoraireJour(jour: 7, ferme: true) : HoraireJour(jour: 7, debut: dd, fin: df),
+  List<HoraireJour> _horairesMock() => [
+        for (var j = 1; j <= 5; j++) HoraireJour(jour: j, debut: '08:00', fin: '22:00'),
+        HoraireJour(jour: 6, debut: '08:00', fin: '20:00'),
+        HoraireJour(jour: 7, debut: '09:00', fin: '18:00'),
       ];
 
   List<Etablissement> _mock(double lat, double lng) {
     Etablissement p(String id, String nom, double dLat, double dLng,
-            {bool ouvert = true,
-            String? jusqua = '22:00',
-            bool garde = false,
-            bool cnam = true,
-            bool tpe = true,
-            bool pmr = false,
-            List<HoraireJour>? horaires}) =>
+            {bool ouvert = true, String? jusqua = '22:00', bool garde = false, bool cnam = true, bool tpe = true, bool pmr = false, String tel = '+21671240000'}) =>
         Etablissement(
           id: id, type: TypeEtab.pharmacie, nom: nom, lat: lat + dLat, lng: lng + dLng,
-          adresse: 'Avenue Habib Bourguiba, Tunis', telephone: '+21671000000', whatsapp: '+21671000000',
-          cnam: cnam, tpe: tpe, pmr: pmr, deGarde: garde, ouvert: ouvert, ouvertJusqua: jusqua,
-          dispoMaintenant: ouvert, horaires: horaires ?? _semaine(),
-        );
-    Etablissement m(String id, String nom, String spe, double dLat, double dLng, {bool sansRdv = false}) =>
-        Etablissement(
-          id: id, type: TypeEtab.medecin, nom: nom, sousTitre: spe, lat: lat + dLat, lng: lng + dLng,
-          adresse: 'Cabinet médical, Avenue de la Liberté, Tunis', telephone: '+21671000001',
-          whatsapp: '+21671000001', cnam: true, pmr: true, sansRdv: sansRdv, ouvert: true, dispoMaintenant: true,
-          dureeConsultationMin: 20,
-          presentation: 'Consultations de $spe. Suivi personnalisé et prise en charge à l\'écoute du patient. (texte de démonstration)',
-          horaires: _semaine(d: '08:00', f: '18:00', sd: '08:00', sf: '12:00', dd: null),
-          qualifications: [
-            Qualification('Doctorat en médecine', etablissement: 'Faculté de médecine de Tunis', annee: 2008),
-            Qualification('Spécialisation en $spe', etablissement: 'CHU Charles Nicolle', annee: 2013),
-          ],
-        );
-    Etablissement i(String id, String nom, double dLat, double dLng) => Etablissement(
-          id: id, type: TypeEtab.infirmier, nom: nom, lat: lat + dLat, lng: lng + dLng,
-          telephone: '+21671000002', whatsapp: '+21671000002', cnam: true, ouvert: true, dispoMaintenant: true,
-          zoneRayonKm: 20, modeDeplacement: 'voiture',
-          presentation: 'Soins infirmiers à domicile : pansements, injections, prises de sang, suivi post-opératoire. (texte de démonstration)',
-          qualifications: [Qualification('Diplôme d\'État d\'infirmier', etablissement: 'ISSAT Tunis', annee: 2015)],
-          soins: [
-            SoinPropose('Injection', dureeMin: 15, tarif: 15),
-            SoinPropose('Pansement', dureeMin: 30, tarif: 25),
-            SoinPropose('Prise de sang', dureeMin: 20, tarif: 20),
-          ],
+          adresse: 'Avenue Habib Bourguiba, Tunis', telephone: tel,
+          cnam: cnam, tpe: tpe, pmr: pmr, deGarde: garde, ouvert: ouvert, ouvertJusqua: jusqua, dispoMaintenant: ouvert,
         );
     return [
       p('p1', 'Pharmacie Centrale', 0.004, 0.002, pmr: true),
-      p('p2', 'Pharmacie El Manar', -0.006, 0.006, garde: true, jusqua: '02:00', horaires: _semaine(f: '23:00', sf: '23:00', df: '22:00')),
+      p('p2', 'Pharmacie El Manar', -0.006, 0.006, garde: true, jusqua: '02:00'),
       p('p3', 'Pharmacie de la Marsa', 0.010, -0.007, ouvert: false, jusqua: null, tpe: false),
       p('p4', 'Pharmacie Ennasr', -0.003, -0.009),
-      m('m1', 'Dr. Salma Ben Ali', 'Généraliste', 0.007, 0.004, sansRdv: true),
-      m('m2', 'Dr. Karim Trabelsi', 'Cardiologue', -0.005, 0.003),
-      i('i1', 'Amira Gharbi', 0.002, -0.006),
+      Etablissement(
+        id: 'm1', type: TypeEtab.medecin, nom: 'Dr. Salma Ben Ali', sousTitre: 'Généraliste',
+        lat: lat + 0.007, lng: lng + 0.004, adresse: '12 rue de Marseille, Tunis',
+        telephone: '+21698765432', whatsapp: '+21698765432', cnam: true, tpe: true, pmr: true, sansRdv: true,
+        ouvert: true, dispoMaintenant: true, dureeConsultationMin: 30,
+        presentation: 'Médecin généraliste, je suis mes patients de tout âge : bilans de santé, suivi des maladies chroniques et consultations de médecine générale.',
+      ),
+      Etablissement(
+        id: 'm2', type: TypeEtab.medecin, nom: 'Dr. Karim Trabelsi', sousTitre: 'Cardiologue',
+        lat: lat - 0.005, lng: lng + 0.003, adresse: '5 avenue de la Liberté, Tunis',
+        telephone: '+21671000111', cnam: true, pmr: true, ouvert: true, dispoMaintenant: true, dureeConsultationMin: 45,
+        presentation: 'Cardiologue : consultations, électrocardiogramme et suivi de l\'hypertension.',
+      ),
+      Etablissement(
+        id: 'i1', type: TypeEtab.infirmier, nom: 'Amira Gharbi',
+        lat: lat + 0.002, lng: lng - 0.006, telephone: '+21655123456', whatsapp: '+21655123456',
+        cnam: true, tpe: false, ouvert: true, dispoMaintenant: true, zoneRayonKm: 15, modeDeplacement: 'Voiture',
+        presentation: 'Infirmière diplômée d\'État, soins à domicile sur Tunis et sa banlieue : injections, pansements, prises de sang.',
+        soins: [
+          SoinPropose('Injection', dureeMin: 15, tarif: 8),
+          SoinPropose('Pansement', dureeMin: 30, tarif: 15),
+          SoinPropose('Prise de sang', dureeMin: 20, tarif: 12),
+        ],
+      ),
     ];
   }
 }

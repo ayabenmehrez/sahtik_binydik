@@ -132,12 +132,19 @@ class _ListeCartesState extends State<ListeCartes> {
         if (elements.isEmpty) return _info(widget.icone, widget.vide, false);
         return RefreshIndicator(
           onRefresh: _actualiser,
-          child: ListView.builder(
-            physics: const AlwaysScrollableScrollPhysics(),
-            padding: const EdgeInsets.all(20),
-            itemCount: elements.length,
-            itemBuilder: (context, i) => _carteElement(elements[i]),
-          ),
+          child: LayoutBuilder(builder: (context, c) {
+            final colonnes = c.maxWidth >= 960 ? 3 : (c.maxWidth >= 620 ? 2 : 1);
+            final large = (c.maxWidth - 40 - 14 * (colonnes - 1)) / colonnes;
+            return ListView(
+              physics: const AlwaysScrollableScrollPhysics(),
+              padding: const EdgeInsets.all(20),
+              children: [
+                Wrap(spacing: 14, runSpacing: 14, children: [
+                  for (final e in elements) SizedBox(width: large, child: _carteElement(e)),
+                ]),
+              ],
+            );
+          }),
         );
       },
     );
@@ -166,51 +173,33 @@ class _ListeCartesState extends State<ListeCartes> {
   }
 
   Widget _carteElement(dynamic element) {
-    final statut = element is Map ? element['statut'] : null;
+    final statut = element is Map ? '${element['statut'] ?? ''}' : '';
     final date = _date(element);
+    final couleur = statut.startsWith('confirm') || statut.startsWith('accept') || statut.startsWith('pret')
+        ? const Color(0xFF12875A)
+        : statut.startsWith('annul') || statut.startsWith('refus') || statut.startsWith('expir')
+            ? const Color(0xFFC23B45)
+            : statut.startsWith('en_') ? const Color(0xFFB26A00) : bleu;
     return Container(
-      margin: const EdgeInsets.only(bottom: 12),
-      padding: const EdgeInsets.all(14),
-      decoration: carte(),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Icon(widget.icone, color: bleu),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  _titre(element) ?? widget.libelle,
-                  style: const TextStyle(
-                    fontWeight: FontWeight.w800,
-                    color: bleuNuit,
-                  ),
-                ),
-                if (date != null)
-                  Text(date, style: const TextStyle(color: gris, fontSize: 12)),
-                if (statut != null)
-                  Container(
-                    margin: const EdgeInsets.only(top: 8),
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 10,
-                      vertical: 4,
-                    ),
-                    decoration: BoxDecoration(
-                      color: bleu.withValues(alpha: .10),
-                      borderRadius: BorderRadius.circular(20),
-                    ),
-                    child: Text(
-                      '$statut'.replaceAll('_', ' '),
-                      style: const TextStyle(color: bleu, fontSize: 12),
-                    ),
-                  ),
-              ],
-            ),
-          ),
-        ],
-      ),
+      clipBehavior: Clip.antiAlias,
+      decoration: carte(rayon: 22),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Container(height: 6, color: couleur),
+        Padding(
+          padding: const EdgeInsets.all(18),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Row(children: [
+              CircleAvatar(backgroundColor: couleur.withValues(alpha: .12), child: Icon(widget.icone, color: couleur)),
+              const Spacer(),
+              if (statut.isNotEmpty) Text(statut.replaceAll('_', ' '), style: TextStyle(color: couleur, fontWeight: FontWeight.w800)),
+            ]),
+            const SizedBox(height: 16),
+            Text(_titre(element) ?? widget.libelle, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: bleuNuit)),
+            const SizedBox(height: 4),
+            Text(date ?? 'Date non renseignée', style: const TextStyle(color: gris)),
+          ]),
+        ),
+      ]),
     );
   }
 }
@@ -394,6 +383,7 @@ class _PageModifierProfilState extends State<PageModifierProfil> {
   @override
   Widget build(BuildContext context) {
     return PageElegante(
+      largeur: 680,
       titre: 'Mon profil',
       child: !_pret
           ? const Center(child: CircularProgressIndicator())
@@ -508,6 +498,7 @@ class PageParametres extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return PageElegante(
+      largeur: 680,
       titre: 'Paramètres',
       child: ListView(
         padding: const EdgeInsets.all(20),
