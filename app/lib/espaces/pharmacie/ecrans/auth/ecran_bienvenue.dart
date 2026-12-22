@@ -5,9 +5,9 @@ import '../../widgets/bouton_pharmacie.dart';
 import '../../widgets/logo_pharmacie.dart';
 import '../../widgets/page_auth.dart';
 import 'ecran_connexion.dart';
-import 'ecran_inscription.dart';
+import 'entree_pharmacien.dart';
 
-/// Écran 1 : accueil / splash.
+/// Écran 1 : accueil / splash (aperçu de l'espace Pharmacie).
 class EcranBienvenue extends StatelessWidget {
   const EcranBienvenue({super.key});
 
@@ -28,7 +28,6 @@ class EcranBienvenue extends StatelessWidget {
           const Text('Santé • Confiance • Innovation',
               style: TextStyle(color: CouleursPharmacie.texteDoux)),
           const SizedBox(height: 36),
-          // Zone d'illustration : remplacer plus tard par un SVG de pharmacie.
           Container(
             width: 200,
             height: 160,
@@ -52,7 +51,7 @@ class EcranBienvenue extends StatelessWidget {
             texte: 'Créer un compte',
             contour: true,
             onPressed: () => Navigator.of(context).push(
-                MaterialPageRoute(builder: (_) => const EcranInscription())),
+                MaterialPageRoute(builder: (_) => const EntreePharmacien())),
           ),
         ],
       ),

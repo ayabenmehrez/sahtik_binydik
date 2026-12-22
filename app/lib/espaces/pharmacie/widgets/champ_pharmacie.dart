@@ -56,3 +56,4 @@ class _ChampPharmacieState extends State<ChampPharmacie> {
     );
   }
 }
+

@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -5,10 +6,14 @@ import '../../theme/theme_pharmacie.dart';
 import '../../widgets/bouton_pharmacie.dart';
 import '../../widgets/champ_pharmacie.dart';
 import '../../widgets/page_auth.dart';
+import '../accueil/ecran_tableau_bord.dart';
 import 'ecran_identite.dart';
+import 'ecran_mot_de_passe_oublie.dart';
+import 'ecran_telecharger_app.dart';
 import 'validateurs.dart';
 
-/// Écran 4 : connexion par e-mail et mot de passe.
+/// Connexion. Le rôle réel est lu dans profiles.role : le choix de
+/// l'utilisateur n'est jamais une preuve.
 class EcranConnexion extends StatefulWidget {
   const EcranConnexion({super.key});
 
@@ -34,6 +39,12 @@ class _EcranConnexionState extends State<EcranConnexion> {
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(texte)));
   }
 
+  /// Remplace toutes les pages par [page] (retour impossible vers la connexion).
+  void _aller(Widget page) {
+    Navigator.of(context).pushAndRemoveUntil(
+        MaterialPageRoute(builder: (_) => page), (r) => false);
+  }
+
   Future<void> _connecter() async {
     if (!_cle.currentState!.validate()) return;
     setState(() => _enCours = true);
@@ -52,19 +63,25 @@ class _EcranConnexionState extends State<EcranConnexion> {
       // On liste toujours les colonnes (jamais select *).
       final profil = await client
           .from('profiles')
-          .select('role, identite_verifiee')
+          .select('role')
           .eq('id', user.id)
           .single();
       final role = profil['role'] as String?;
-
       if (!mounted) return;
-      if (role == 'client') {
-        // Compte tout juste créé : il doit passer par la vérification d'identité.
-        Navigator.of(context).push(
-            MaterialPageRoute(builder: (_) => const EcranIdentite()));
+
+      if (role == 'pharmacien') {
+        _aller(const EcranTableauBord());
+      } else if (role == 'client') {
+        // Compte pas encore vérifié : l'inscription pro se fait sur mobile.
+        if (kIsWeb) {
+          await client.auth.signOut();
+          _aller(const EcranTelechargerApp(profession: 'pharmacien'));
+        } else {
+          _aller(const EcranIdentite());
+        }
       } else {
-        // TODO : pharmacien -> tableau de bord.
-        _message('Connecté. Rôle : $role');
+        await client.auth.signOut();
+        _message('Ce compte n\'est pas un compte pharmacien.');
       }
     } on AuthException catch (e) {
       if (e.code == 'email_not_confirmed') {
@@ -78,6 +95,20 @@ class _EcranConnexionState extends State<EcranConnexion> {
       _message('Erreur inattendue : $e');
     } finally {
       if (mounted) setState(() => _enCours = false);
+    }
+  }
+
+  Future<void> _google() async {
+    try {
+      await Supabase.instance.client.auth.signInWithOAuth(
+        OAuthProvider.google,
+        redirectTo:
+            kIsWeb ? Uri.base.origin : 'io.supabase.flutter://login-callback/',
+      );
+    } on AuthException catch (e) {
+      _message('Google : ${e.message}');
+    } catch (e) {
+      _message('Erreur inattendue : $e');
     }
   }
 
@@ -113,12 +144,51 @@ class _EcranConnexionState extends State<EcranConnexion> {
               controller: _mdp,
               motDePasse: true,
               action: TextInputAction.done,
-              validator: (v) =>
-                  (v == null || v.isEmpty) ? 'Saisissez votre mot de passe' : null,
+              validator: (v) => (v == null || v.isEmpty)
+                  ? 'Saisissez votre mot de passe'
+                  : null,
             ),
-            const SizedBox(height: 24),
+            Align(
+              alignment: Alignment.centerRight,
+              child: TextButton(
+                onPressed: () => Navigator.of(context).push(MaterialPageRoute(
+                    builder: (_) => const EcranMotDePasseOublie())),
+                child: const Text('Mot de passe oublié ?',
+                    style: TextStyle(color: CouleursPharmacie.vert)),
+              ),
+            ),
+            const SizedBox(height: 4),
             BoutonPharmacie(
                 texte: 'Se connecter', enCours: _enCours, onPressed: _connecter),
+            const SizedBox(height: 18),
+            const Row(
+              children: [
+                Expanded(child: Divider()),
+                Padding(
+                  padding: EdgeInsets.symmetric(horizontal: 12),
+                  child: Text('ou',
+                      style: TextStyle(color: CouleursPharmacie.texteDoux)),
+                ),
+                Expanded(child: Divider()),
+              ],
+            ),
+            const SizedBox(height: 18),
+            SizedBox(
+              height: 54,
+              child: OutlinedButton.icon(
+                onPressed: _google,
+                icon: const Icon(Icons.g_mobiledata_rounded, size: 32),
+                label: const Text('Continuer avec Google',
+                    style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: CouleursPharmacie.texte,
+                  backgroundColor: Colors.white,
+                  side: const BorderSide(color: CouleursPharmacie.bordure),
+                  shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(16)),
+                ),
+              ),
+            ),
           ],
         ),
       ),
