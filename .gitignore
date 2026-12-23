@@ -5,3 +5,5 @@ firebase-service-account*.json
 
 # Local Flutter configuration
 /app/dart_defines.json
+app/dart_defines.json
+dart_defines.json

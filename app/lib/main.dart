@@ -11,6 +11,7 @@ const _supabaseAnonKey = String.fromEnvironment('SUPABASE_ANON_KEY');
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+
   if (_supabaseUrl.isEmpty || _supabaseAnonKey.isEmpty) {
     runApp(const MaterialApp(
       home: Scaffold(
@@ -28,7 +29,12 @@ Future<void> main() async {
     ));
     return;
   }
-  await Supabase.initialize(url: _supabaseUrl, publishableKey: _supabaseAnonKey);
+
+  await Supabase.initialize(
+    url: _supabaseUrl,
+    publishableKey: _supabaseAnonKey,
+  );
+
   runApp(const HealthConnectApp());
 }
 
