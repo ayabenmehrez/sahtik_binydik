@@ -78,19 +78,16 @@ Future<List<ReservationResume>> chargerReservations() async {
     for (final v in vue) v['stock_id'] as String: (v['physique'] as num).toInt()
   };
 
-  // Nom du client : si la sécurité (RLS) ne l'autorise pas, on affiche « Client ».
+  // Noms des clients, lus par lire_contact_patient (RG64).
   final noms = <String, String>{};
-  try {
-    final ids = {for (final r in rows) r['client_id'] as String}.toList();
-    if (ids.isNotEmpty) {
-      final profils =
-          await _db.from('profiles').select('id, prenom, nom').inFilter('id', ids);
-      for (final p in profils) {
-        noms[p['id'] as String] =
-            '${p['prenom'] ?? ''} ${p['nom'] ?? ''}'.trim();
-      }
-    }
-  } catch (_) {}
+  final ids = {for (final r in rows) r['client_id'] as String};
+  await Future.wait(ids.map((id) async {
+    try {
+      final c = await _db
+          .rpc('lire_contact_patient', params: {'p_client_id': id}) as Map;
+      noms[id] = '${c['prenom'] ?? ''} ${c['nom'] ?? ''}'.trim();
+    } catch (_) {} // accès expiré : « Client » reste affiché
+  }));
 
   DateTime date(Object? v) => DateTime.parse(v as String).toLocal();
 

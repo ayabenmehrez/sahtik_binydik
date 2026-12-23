@@ -37,6 +37,8 @@ dependencies:
   cupertino_icons: ^1.0.8
   supabase_flutter: ^2.18.5
   mobile_scanner: ^7.5.1
+  url_launcher: ^6.3.3
+  image_picker: ^1.1.0
 
 dev_dependencies:
   flutter_test:

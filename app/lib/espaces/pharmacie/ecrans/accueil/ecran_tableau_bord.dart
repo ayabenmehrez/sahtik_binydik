@@ -14,6 +14,11 @@ import '../reservations/kanban_reservations.dart';
 import '../stock/ecran_stock.dart';
 import '../alertes/ecran_alertes.dart';
 import '../catalogue/ecran_catalogue.dart';
+import '../stock/ecran_historique.dart';
+import 'section_statistiques.dart';
+import '../gestion/ecran_profil.dart';
+import '../gestion/ecran_parametres.dart';
+import '../gestion/ecran_caisse.dart';
 import '../vente/ecran_vente.dart'; // adaptez au dossier réel de ecran_vente.dart
 
 class _Entree {
@@ -30,8 +35,7 @@ const _menu = [
   _Entree('Vente rapide', Icons.point_of_sale_rounded, Pastel.violet),
   _Entree('Réservations', Icons.shopping_bag_rounded, Pastel.orange),
   _Entree('Catalogue', Icons.menu_book_rounded, Pastel.jaune),
-  _Entree('Alertes', Icons.notifications_rounded, Pastel.rose),
-  _Entree('Connexion caisse', Icons.sync_alt_rounded, Pastel.turquoise),
+  _Entree('Historique', Icons.history_rounded, Pastel.rose),
   _Entree('Profil pharmacie', Icons.storefront_rounded, Pastel.menthe),
   _Entree('Paramètres', Icons.settings_rounded, Pastel.violet),
 ];
@@ -43,14 +47,6 @@ Pastel _couleurAlerte(String niveau) => switch (niveau) {
       'Caisse' => Pastel.violet,
       _ => Pastel.turquoise,
     };
-
-String _texteSynchro(DateTime? t) {
-  if (t == null) return 'Caisse non synchronisée';
-  final min = DateTime.now().difference(t).inMinutes;
-  if (min < 1) return 'Caisse synchronisée à l\'instant';
-  if (min < 60) return 'Caisse synchronisée il y a $min min';
-  return 'Caisse synchronisée il y a ${min ~/ 60} h';
-}
 
 /// Déconnexion puis retour à l'écran de bienvenue.
 Future<void> _deconnecter(BuildContext context) async {
@@ -134,15 +130,30 @@ class _EcranTableauBordState extends State<EcranTableauBord> {
     }
   }
 
+  /// Les alertes s'ouvrent depuis la cloche, avec un bouton retour.
+  Future<void> _ouvrirAlertes() async {
+    await Navigator.of(context).push(MaterialPageRoute(
+        builder: (_) => Scaffold(
+            appBar: AppBar(),
+            body: const SafeArea(child: EcranAlertes()))));
+    if (mounted) _rechargerAccueil();
+  }
+
+  Future<void> _ouvrirCaisse() async {
+    await Navigator.of(context)
+        .push(MaterialPageRoute(builder: (_) => const EcranCaisse()));
+    if (mounted) _rechargerAccueil();
+  }
+
   Widget _page() {
     switch (_index) {
       case 0:
         return _PageAccueil(
             d: _d,
             resas: _resas,
-            onResa: _ouvrirResa,
             onTraiter: () => _aller(3),
-            onAlertes: () => _aller(5));
+            onAlertes: _ouvrirAlertes,
+            onCaisse: _ouvrirCaisse);
       case 1:
         return const EcranStock();
       case 2:
@@ -152,7 +163,11 @@ class _EcranTableauBordState extends State<EcranTableauBord> {
       case 4:
         return const EcranCatalogue();
       case 5:
-        return const EcranAlertes();
+        return const EcranHistorique();
+      case 6:
+        return const EcranProfil();
+      case 7:
+        return const EcranParametres();
       default:
         return Center(
           child: Text('${_menu[_index].libelle} : écran à construire.',
@@ -181,13 +196,22 @@ class _EcranTableauBordState extends State<EcranTableauBord> {
         backgroundColor: Colors.transparent,
         elevation: 0,
         title: const _Marque(),
-        actions: [
-          IconButton(
-            tooltip: 'Se déconnecter',
-            icon: const Icon(Icons.logout_rounded),
-            onPressed: () => _deconnecter(context),
+      ),
+      // Le bouton ☰ apparaît automatiquement dans la barre du haut.
+      drawer: Drawer(
+        width: 240,
+        backgroundColor: Colors.white,
+        shape: const RoundedRectangleBorder(),
+        child: SafeArea(
+          child: _MenuLateral(
+            d: _d,
+            index: _index,
+            onTap: (i) {
+              Navigator.of(context).pop(); // ferme le menu
+              _aller(i);
+            },
           ),
-        ],
+        ),
       ),
       body: SafeArea(child: _page()),
       bottomNavigationBar: NavigationBar(
@@ -370,16 +394,16 @@ class _PageAccueil extends StatelessWidget {
   const _PageAccueil({
     required this.d,
     required this.resas,
-    required this.onResa,
     required this.onTraiter,
     required this.onAlertes,
+    required this.onCaisse,
   });
 
   final DonneesAccueil d;
   final List<ReservationResume> resas;
-  final void Function(ReservationResume) onResa;
   final VoidCallback onTraiter;
   final VoidCallback onAlertes;
+  final VoidCallback onCaisse;
 
   @override
   Widget build(BuildContext context) {
@@ -391,8 +415,6 @@ class _PageAccueil extends StatelessWidget {
 
     final pastilleOuverte = Pastille(
         d.ouverte ? 'Ouverte' : 'Fermée', d.ouverte ? Pastel.menthe : Pastel.rose);
-    final pastilleCaisse = Pastille(_texteSynchro(d.derniereSynchroCaisse),
-        d.derniereSynchroCaisse == null ? Pastel.jaune : Pastel.turquoise);
 
     return LayoutBuilder(builder: (context, c) {
       final large = c.maxWidth >= 760;
@@ -453,10 +475,13 @@ class _PageAccueil extends StatelessWidget {
               ),
               if (large) ...[
                 pastilleOuverte,
-                const SizedBox(width: 6),
-                pastilleCaisse,
                 const SizedBox(width: 12),
               ],
+              IconButton(
+                tooltip: 'Caisse',
+                icon: const Icon(Icons.point_of_sale_rounded, size: 28),
+                onPressed: onCaisse,
+              ),
               InkWell(
                 borderRadius: BorderRadius.circular(20),
                 onTap: onAlertes,
@@ -476,7 +501,7 @@ class _PageAccueil extends StatelessWidget {
             Wrap(
                 spacing: 6,
                 runSpacing: 6,
-                children: [pastilleOuverte, pastilleCaisse]),
+                children: [pastilleOuverte]),
           ],
           const SizedBox(height: 16),
 
@@ -566,12 +591,7 @@ class _PageAccueil extends StatelessWidget {
             alertes,
           ],
           const SizedBox(height: 20),
-
-          // Kanban
-          const Text('Réservations',
-              style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
-          const SizedBox(height: 10),
-          KanbanReservations(reservations: resas, onOuvrir: onResa),
+         SectionStatistiques(alertes: alertes),
         ],
       );
     });
