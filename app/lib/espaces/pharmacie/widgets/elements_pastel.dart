@@ -1,6 +1,6 @@
 import 'dart:async';
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// Une couleur pastel : fond clair, texte foncé de la même famille, accent vif.
 class Pastel {

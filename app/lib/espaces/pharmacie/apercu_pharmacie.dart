@@ -1,7 +1,7 @@
 // Aperçu autonome de l'espace Pharmacie : ne touche pas main.dart.
 // Lancer depuis le dossier app/ :
 //   flutter run -d chrome -t lib/espaces/pharmacie/apercu_pharmacie.dart --dart-define-from-file=dart_defines.json
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'ecrans/auth/ecran_bienvenue.dart';
