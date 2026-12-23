@@ -38,7 +38,7 @@ class HealthConnectApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      title: 'HealthConnect',
+      title: 'Sa7tik binydik',
       debugShowCheckedModeBanner: false,
       theme: construireTheme(),
       home: StreamBuilder<AuthState>(

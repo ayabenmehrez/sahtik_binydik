@@ -34,10 +34,11 @@ class DossierMedicalState extends State<DossierMedical> {
   final _reperes = GlobalKey<SectionReperesState>();
   final _panneaux = List.generate(4, (_) => GlobalKey());
 
+  /// Rubrique affichée : repères, antécédents, documents ou accès.
+  int _onglet = 0;
+
   void _aller(int i) {
-    final c = _panneaux[i].currentContext;
-    if (c == null) return;
-    Scrollable.ensureVisible(c, duration: MediaQuery.disableAnimationsOf(context) ? Duration.zero : const Duration(milliseconds: 350), curve: Curves.easeInOutCubic);
+    setState(() => _onglet = i);
   }
 
   void _completer(ChampRepere c) {
@@ -140,7 +141,10 @@ class DossierMedicalState extends State<DossierMedical> {
               (Icons.lock_outline, 'Accès', d.acces?.length),
             ].indexed) ...[
               if (i > 0) const SizedBox(width: 8),
-              ActionChip(
+              ChoiceChip(
+                selected: _onglet == i,
+                showCheckmark: false,
+                selectedColor: Teintes.glace,
                 avatar: Icon(icone, size: 18, color: Teintes.cobalt),
                 label: Text(nombre == null || nombre == 0 ? titre : '$titre ($nombre)', overflow: TextOverflow.visible),
                 labelStyle: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700, color: Teintes.encre),
@@ -148,14 +152,14 @@ class DossierMedicalState extends State<DossierMedical> {
                 backgroundColor: Colors.white,
                 side: const BorderSide(color: Teintes.filet),
                 shape: const StadiumBorder(),
-                onPressed: () => _aller(i),
+                onSelected: (_) => _aller(i),
               ),
             ],
           ]),
         ),
         const SizedBox(height: 16),
       ],
-      _Panneau(
+      Offstage(offstage: _onglet != 0, child: _Panneau(
         key: _panneaux[0],
         titre: 'Repères médicaux',
         aide: 'Ce qu’un soignant demande en premier. Tout est facultatif et modifiable.',
@@ -163,9 +167,8 @@ class DossierMedicalState extends State<DossierMedical> {
         child: d.reperes == null
             ? null
             : SectionReperes(key: _reperes, reperes: d.reperes!, onEnregistrer: (r) => _ecrire(() => depot.enregistrerReperes(r), 'Repères enregistrés')),
-      ),
-      const SizedBox(height: 16),
-      _Panneau(
+      )),
+      Offstage(offstage: _onglet != 1, child: _Panneau(
         key: _panneaux[1],
         titre: 'Antécédents',
         aide: 'Vos allergies sont aussi transmises à Sa7tik, sans votre identité, pour qu’il en tienne compte.',
@@ -177,9 +180,8 @@ class DossierMedicalState extends State<DossierMedical> {
                 onEnregistrer: (a) => _ecrire(() => depot.enregistrerAntecedent(a), a.id == null ? 'Ajouté au dossier' : 'Dossier mis à jour'),
                 onSupprimer: (a) => _ecrire(() => depot.supprimerAntecedent(a.id!), 'Supprimé du dossier', sante: false),
               ),
-      ),
-      const SizedBox(height: 16),
-      _Panneau(
+      )),
+      Offstage(offstage: _onglet != 2, child: _Panneau(
         key: _panneaux[2],
         titre: 'Mes documents',
         aide: 'Stockage privé. Chaque lecture par un soignant est tracée.',
@@ -193,9 +195,8 @@ class DossierMedicalState extends State<DossierMedical> {
                 onLien: (x) => depot.lien(x.id),
                 onMessage: (t) => message(context, t),
               ),
-      ),
-      const SizedBox(height: 16),
-      _Panneau(
+      )),
+      Offstage(offstage: _onglet != 3, child: _Panneau(
         key: _panneaux[3],
         titre: 'Qui peut lire mon dossier',
         aide: 'Un médecin lit le dossier complet, un infirmier seulement l’essentiel pour le soin. Un pharmacien n’y a jamais accès.',
@@ -210,7 +211,7 @@ class DossierMedicalState extends State<DossierMedical> {
                 onAccorder: (s, j) => _ecrire(() => depot.accorder(s, j), 'Accès ouvert à ${s.nom}'),
                 onRevoquer: (a) => _ecrire(() => depot.revoquer(a.id), 'Accès retiré', sante: false),
               ),
-      ),
+      )),
     ]);
   }
 }

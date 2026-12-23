@@ -18,6 +18,7 @@ import 'explorer_modeles.dart';
 import 'explorer_style.dart';
 import 'position.dart';
 import 'explorer_trajet.dart';
+import 'explorer_villes.dart';
 
 const _hexType = {
   TypeEtab.pharmacie: '#1FB36A',
@@ -40,7 +41,7 @@ class PageExplorer extends StatefulWidget {
 class _PageExplorerState extends State<PageExplorer> {
   static const _tunis = LatLng(36.8065, 10.1815);
   static const _style = 'https://tiles.openfreemap.org/styles/liberty';
-  static const _zoom = 13.6, _inclinaison = 45.0, _cap = -12.0;
+  static const _zoom = 14.3, _inclinaison = 45.0, _cap = -12.0;
   // Sur Android et iOS, les images de la carte sont comptées en pixels physiques
   double get _echelle => kIsWeb ? 1 : MediaQuery.devicePixelRatioOf(context);
   double get _tailleNormale => 0.5 * _echelle;
@@ -54,7 +55,8 @@ class _PageExplorerState extends State<PageExplorer> {
   bool _erreurCarte = false;
   int _cleCarte = 0;
   Timer? _delaiCarte;
-  bool _en3D = false;
+  bool _en3D = true;
+  bool _choixVille = false;
   LatLng _centre = _tunis;
   LatLng? _moi;
 
@@ -439,7 +441,7 @@ class _PageExplorerState extends State<PageExplorer> {
     try {
       final r = await http.get(
         Uri.https('nominatim.openstreetmap.org', '/search', {'q': q, 'format': 'json', 'limit': '1', 'countrycodes': 'tn'}),
-        headers: {'User-Agent': 'HealthConnect/1.0 (sahtik_binydik)'},
+        headers: {'User-Agent': 'Sa7tikBinydik/1.0 (sahtik_binydik)'},
       ).timeout(const Duration(seconds: 12));
       final l = jsonDecode(r.body) as List;
       if (!mounted) return;
@@ -465,30 +467,19 @@ class _PageExplorerState extends State<PageExplorer> {
     return true;
   }
 
-  Future<void> _choisirVille() async {
-    FocusManager.instance.primaryFocus?.unfocus(); // sinon le clavier revient à la fermeture et cache la suite
-    final nom = await showModalBottomSheet<String>(
-      context: context,
-      backgroundColor: Colors.white,
-      isScrollControlled: true,
-      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(28))),
-      builder: (_) => DraggableScrollableSheet(
-        expand: false, initialChildSize: 0.6, maxChildSize: 0.9,
-        builder: (_, ctrl) => ListView(controller: ctrl, children: [
-          const Padding(padding: EdgeInsets.all(20), child: Text('Choisir une ville', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800))),
-          for (final n in gouvernorats.keys)
-            ListTile(
-              leading: Icon(Icons.location_city, color: Palette.bleu),
-              title: Text(n, style: TextStyle(fontWeight: n == _autourDe ? FontWeight.w900 : FontWeight.w500)),
-              trailing: n == _autourDe ? Icon(Icons.check, color: Palette.bleu) : null,
-              onTap: () => Navigator.pop(context, n),
-            ),
-        ]),
-      ),
-    );
-    if (nom == null) return;
+  void _choisirVille() {
+    FocusManager.instance.primaryFocus?.unfocus();
+    _choisir(null);
+    setState(() {
+      _liste = false;
+      _choixVille = true;
+    });
+  }
+
+  /// Déplace la caméra pendant le défilement, sans encore recharger les établissements.
+  void _apercuVille(String nom) {
     final g = gouvernorats[nom]!;
-    _allerA(nom, LatLng(g[0], g[1]));
+    _recentrer(cible: LatLng(g[0], g[1]), zoom: 12.5);
   }
 
   void _allerA(String nom, LatLng lieu) {
@@ -519,8 +510,9 @@ class _PageExplorerState extends State<PageExplorer> {
       child: Stack(children: [
         // La carte reste montée sous la liste : elle n'est jamais rechargée
         Positioned.fill(child: _vueCarte()),
+        if (!_liste) Positioned.fill(child: IgnorePointer(child: _teinte())),
         if (_liste) Positioned.fill(child: PointerInterceptor(child: _vueListe())),
-        if (!_liste)
+        if (!_liste && !_choixVille)
           Positioned(
             left: 12, right: 12, bottom: 34, // laisse lisible l'attribution OpenStreetMap, obligatoire
             child: Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
@@ -535,6 +527,31 @@ class _PageExplorerState extends State<PageExplorer> {
             ]),
           ),
         Positioned(top: 0, left: 0, right: 0, child: SafeArea(bottom: false, child: _entete())),
+        if (_choixVille && !_liste)
+          Positioned(
+            left: 12, right: 12, bottom: 34,
+            child: Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 360),
+                child: PointerInterceptor(
+                  child: RoueVilles(
+                    villes: gouvernorats.keys.toList(),
+                    initiale: _autourDe,
+                    onApercu: _apercuVille,
+                    onValider: (nom) {
+                      setState(() => _choixVille = false);
+                      final g = gouvernorats[nom]!;
+                      _allerA(nom, LatLng(g[0], g[1]));
+                    },
+                    onAnnuler: () {
+                      setState(() => _choixVille = false);
+                      _recentrer();
+                    },
+                  ),
+                ),
+              ),
+            ),
+          ),
         if (_erreurCarte && !_liste)
           Center(
             child: PointerInterceptor(
@@ -552,9 +569,25 @@ class _PageExplorerState extends State<PageExplorer> {
     );
   }
 
+  /// Voile bleu pâle : adoucit la carte et fond ses bords avec l'interface.
+  Widget _teinte() => const DecoratedBox(
+        decoration: BoxDecoration(color: Color(0x145B7CFF)),
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              begin: Alignment.topCenter,
+              end: Alignment.bottomCenter,
+              colors: [Color(0xD9E4ECFF), Color(0x00E4ECFF), Color(0x00E4ECFF), Color(0x80E4ECFF)],
+              stops: [0, 0.24, 0.8, 1],
+            ),
+          ),
+          child: SizedBox.expand(),
+        ),
+      );
+
   Widget _vueCarte() => MapLibreMap(
         styleString: _style,
-        initialCameraPosition: CameraPosition(target: _centre, zoom: _zoom),
+        initialCameraPosition: CameraPosition(target: _centre, zoom: _zoom, tilt: _en3D ? _inclinaison : 0, bearing: _en3D ? _cap : 0),
         key: ValueKey(_cleCarte),
         onMapCreated: (c) {
           _oublierCarte();

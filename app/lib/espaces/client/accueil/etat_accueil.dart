@@ -20,7 +20,22 @@ class EtatAccueil extends ChangeNotifier {
 
   /// Largeurs voulues ; absente = largeur par défaut.
   final Map<Colonne, double> _largeurs = {};
-  double? largeur(Colonne c) => _largeurs[c];
+  double? largeur(Colonne c) => c == Colonne.ia && _iaAgrandie ? Zones.maxIa : _largeurs[c];
+
+  /// Élargissement temporaire pendant la saisie : n'écrase pas la largeur choisie par le client.
+  bool _iaAgrandie = false;
+
+  void agrandirIa() {
+    if (_vue != VueClient.accueil || _iaAgrandie) return;
+    _iaAgrandie = true;
+    notifyListeners();
+  }
+
+  void reduireIa() {
+    if (!_iaAgrandie) return;
+    _iaAgrandie = false;
+    notifyListeners();
+  }
 
   Colonne? _glisse;
   bool get enGlissement => _glisse != null;
@@ -29,6 +44,7 @@ class EtatAccueil extends ChangeNotifier {
   void aller(VueClient v) {
     if (v == _vue) return;
     _vue = v;
+    _iaAgrandie = false;
     notifyListeners();
   }
 
@@ -55,6 +71,7 @@ class EtatAccueil extends ChangeNotifier {
   }
 
   void redimensionner(Colonne c, double l) {
+    if (c == Colonne.ia) _iaAgrandie = false;
     if (_largeurs[c] == l) return;
     _largeurs[c] = l;
     notifyListeners();
@@ -68,6 +85,7 @@ class EtatAccueil extends ChangeNotifier {
   }
 
   void reinitialiser(Colonne c) {
+    if (c == Colonne.ia) _iaAgrandie = false;
     _largeurs.remove(c);
     notifyListeners();
     _enregistrer();
@@ -132,7 +150,7 @@ class Zones {
         final p = _borner(passeport ?? w * .225, minPasseport, math.min(maxPasseport, w - minIa - minCarte - 2 * ecart));
         final i = _borner(ia ?? w * .29, minIa, math.min(maxIa, w - p - minCarte - 2 * ecart));
         final c = w - p - i - 2 * ecart;
-        final hInfos = h >= 620 ? 158.0 : 132.0;
+        final hInfos = h >= 620 ? 118.0 : 104.0;
         final hCarte = math.max(0.0, h - hInfos - ecart);
         return Zones(
           format: format,

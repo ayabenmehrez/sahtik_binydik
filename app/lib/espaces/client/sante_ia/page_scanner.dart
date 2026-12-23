@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../accueil/mascotte.dart';
 import '../accueil/style_accueil.dart';
 import 'agent_service.dart';
 import 'depot_fichier.dart';
@@ -185,14 +186,14 @@ class _PageScannerState extends State<PageScanner> {
         final Widget corps;
         if (large) {
           corps = Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Expanded(flex: 6, child: _zone(440)),
+            Expanded(flex: 6, child: _zone(520)),
             const SizedBox(width: 20),
             Expanded(flex: 5, child: resultat == null ? const _Conseils() : _panneauResultat(resultat)),
           ]);
         } else if (resultat != null) {
           corps = Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [_rappelPhoto(), const SizedBox(height: 14), _panneauResultat(resultat)]);
         } else {
-          final h = (MediaQuery.sizeOf(context).height * .42).clamp(230.0, 480.0);
+          final h = (MediaQuery.sizeOf(context).height * .42).clamp(400.0, 520.0);
           corps = Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [_zone(h), const SizedBox(height: 14), const _Conseils()]);
         }
         final actions = _actions();
@@ -319,7 +320,13 @@ class _PageScannerState extends State<PageScanner> {
         child: SingleChildScrollView(
           padding: const EdgeInsets.all(20),
           child: Column(mainAxisSize: MainAxisSize.min, children: [
-            ExcludeSemantics(child: CustomPaint(size: const Size(92, 112), painter: const _Feuille())),
+            const ExcludeSemantics(
+              child: Row(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.end, children: [
+                MascotteSa7tik(pose: PoseSa7tik.face, hauteur: 190, ombre: true),
+                SizedBox(width: 12),
+                Padding(padding: EdgeInsets.only(bottom: 22), child: CustomPaint(size: Size(92, 112), painter: _Feuille())),
+              ]),
+            ),
             const SizedBox(height: 18),
             Text(
               appareilMobile ? 'Photographie ton ordonnance' : (_survol ? 'Dépose l’image ici' : 'Importe la photo de ton ordonnance'),
@@ -362,26 +369,46 @@ class _Conseils extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    Widget ligne(IconData i, String titre, String detail) => Padding(
-          padding: const EdgeInsets.only(bottom: 16),
+    Widget ligne(IconData i, Color c, String titre, String detail) => Padding(
+          padding: const EdgeInsets.only(top: 16),
           child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Icon(i, size: 21, color: Teintes.cobalt),
-            const SizedBox(width: 14),
+            Container(
+              width: 40,
+              height: 40,
+              decoration: BoxDecoration(color: c.withValues(alpha: .12), borderRadius: BorderRadius.circular(13)),
+              child: Icon(i, color: c, size: 21),
+            ),
+            const SizedBox(width: 12),
             Expanded(
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text(titre, style: const TextStyle(fontSize: 14.5, fontWeight: FontWeight.w700, color: Teintes.encre)),
+                Text(titre, style: const TextStyle(fontSize: 14.5, fontWeight: FontWeight.w800, color: Teintes.encre)),
                 const SizedBox(height: 2),
-                Text(detail, style: const TextStyle(fontSize: 13.5, height: 1.4, color: Teintes.encreDouce)),
+                Text(detail, style: const TextStyle(fontSize: 13, height: 1.4, color: Teintes.encreDouce)),
               ]),
             ),
           ]),
         );
-    return Verre(
-      marge: const EdgeInsets.fromLTRB(20, 20, 20, 6),
+    return Container(
+      clipBehavior: Clip.antiAlias,
+      decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(24), border: Border.all(color: Teintes.filet)),
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        ligne(Icons.crop_free, 'Tout le texte dans l’image', 'Pose la feuille à plat, sans ombre ni reflet.'),
-        ligne(Icons.visibility_off_outlined, 'Cache les noms', 'L’image est lue par un service d’intelligence artificielle externe. HealthConnect ne la conserve pas.'),
-        ligne(Icons.fact_check_outlined, 'Tu vérifies avant la recherche', 'Rien n’est réservé sans toi, et l’ordonnance originale reste exigée en pharmacie.'),
+        Container(
+          padding: const EdgeInsets.all(18),
+          decoration: const BoxDecoration(gradient: LinearGradient(colors: [Teintes.cobalt, Teintes.cobaltFonce])),
+          child: const Row(children: [
+            CircleAvatar(radius: 32, backgroundColor: Colors.white, child: MascotteSa7tik(pose: PoseSa7tik.tete, hauteur: 46)),
+            SizedBox(width: 14),
+            Expanded(child: Text('Trois conseils pour que je lise bien ton ordonnance', style: TextStyle(fontSize: 16, height: 1.3, fontWeight: FontWeight.w800, color: Colors.white))),
+          ]),
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(18, 2, 18, 20),
+          child: Column(children: [
+            ligne(Icons.crop_free, Teintes.cobalt, 'Tout le texte dans l’image', 'Pose la feuille à plat, sans ombre ni reflet.'),
+            ligne(Icons.visibility_off_outlined, Teintes.cobalt, 'Cache les noms', 'L’image est lue par un service d’intelligence artificielle externe. HealthConnect ne la conserve pas.'),
+            ligne(Icons.fact_check_outlined, Teintes.cobalt, 'Tu vérifies avant la recherche', 'Rien n’est réservé sans toi, et l’ordonnance originale reste exigée en pharmacie.'),
+          ]),
+        ),
       ]),
     );
   }

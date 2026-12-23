@@ -22,10 +22,10 @@ abstract final class Couleurs {
   static const ambre = Color(0xFFFBBF24);
 
   // Une couleur par type de lieu / par espace.
-  static const pharmacie = Color(0xFF12A46B);
-  static const medecin = Color(0xFF2F6FED);
-  static const infirmier = Color(0xFF8B5CF6);
-  static const client = primaire;
+  static const pharmacie = Color(0xFF12875A);
+  static const medecin = Color(0xFF0B7FAB);
+  static const infirmier = Color(0xFFD13B55);
+  static const client = Color(0xFF2450B2);
 
   static Color pourRole(RoleUtilisateur role) => switch (role) {
         RoleUtilisateur.client => client,

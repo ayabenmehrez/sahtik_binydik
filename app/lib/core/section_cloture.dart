@@ -65,7 +65,7 @@ class BandeauCloture extends StatelessWidget {
     final copyright = Padding(
       padding: const EdgeInsets.only(bottom: 22, top: 4),
       child: Text(
-        '© HealthConnect • Sa7tek bin ydik • Fait en Tunisie',
+        '© Sa7tik binydik • Fait en Tunisie',
         textAlign: TextAlign.center,
         style: t.bodyMedium?.copyWith(color: Couleurs.encreDouce, fontSize: 14.5),
       ),

@@ -61,7 +61,8 @@ class _PageConnexionClientState extends State<PageConnexionClient> {
         await auth.signInWithPassword(
             phone: _normaliserTelephone(identifiant), password: motDePasse);
       }
-      // Pas de navigation : le StreamBuilder de main.dart affiche l'espace.
+      // Revient à la racine : le StreamBuilder de main.dart affiche l'espace.
+      if (mounted) Navigator.of(context).popUntil((r) => r.isFirst);
     } on AuthException catch (e) {
       _message(_messageErreur(e));
     } catch (_) {

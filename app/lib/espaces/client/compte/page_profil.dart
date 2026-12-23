@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../accueil/donnees_accueil.dart';
+import '../accueil/mascotte.dart';
 import '../accueil/passeport_sante.dart' show AvatarProgression;
 import '../accueil/style_accueil.dart';
 import '../pharmacies/explorer_style.dart' show lancer;
@@ -117,9 +118,17 @@ class _PageProfilState extends State<PageProfil> {
         final Widget contenu;
         if (large) {
           contenu = Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            SizedBox(width: 320, child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [_identite(vertical: true), const SizedBox(height: 16), ..._menu()])),
+            SizedBox(width: 340, child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [_identite(vertical: true), const SizedBox(height: 16), ..._menu()])),
             const SizedBox(width: 20),
-            Expanded(child: dossier),
+            Expanded(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                const Text('Mon dossier médical', style: TextStyle(fontSize: 24, fontWeight: FontWeight.w800, letterSpacing: -.4, color: Teintes.encre)),
+                const SizedBox(height: 4),
+                const Text('Vos informations de santé, rangées par rubrique.', style: TextStyle(fontSize: 14, color: Teintes.encreDouce)),
+                const SizedBox(height: 16),
+                dossier,
+              ]),
+            ),
           ]);
         } else {
           contenu = Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
@@ -170,85 +179,113 @@ class _PageProfilState extends State<PageProfil> {
 
   String get _nomComplet => '${_profil?['prenom'] ?? ''} ${_profil?['nom'] ?? ''}'.trim();
 
-  /// Carte centrée dans la colonne du grand écran, ligne compacte ailleurs.
+  /// Carte d'identité bleue, avec le robot en compagnon.
   Widget _identite({bool vertical = false}) {
     final telephone = '${_profil?['telephone'] ?? ''}'.trim();
     final sansPhoto = _profil != null && '${_profil?['avatar_url'] ?? ''}'.isEmpty;
     final progression = widget.donnees.progression;
-    final cote = vertical ? CrossAxisAlignment.center : CrossAxisAlignment.start;
-    final textes = Column(crossAxisAlignment: cote, children: [
-      Text(
-        _nomComplet.isEmpty ? 'Mon compte' : _nomComplet,
-        maxLines: 2,
-        overflow: TextOverflow.ellipsis,
-        textAlign: vertical ? TextAlign.center : null,
-        style: Theme.of(context).textTheme.titleLarge?.copyWith(fontSize: vertical ? 23 : 20, height: 1.15, fontWeight: FontWeight.w800, letterSpacing: -.3, color: Teintes.encre),
+    return Container(
+      clipBehavior: Clip.antiAlias,
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(28),
+        gradient: const LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [Teintes.cobalt, Teintes.cobaltFonce]),
+        boxShadow: const [BoxShadow(color: Color(0x400A2A66), blurRadius: 28, offset: Offset(0, 14))],
       ),
-      if (telephone.isNotEmpty) ...[
-        const SizedBox(height: 4),
-        Text(telephone, style: const TextStyle(fontSize: 14, color: Teintes.encreDouce)),
-      ],
-      if (!vertical && progression != null) ...[
-        const SizedBox(height: 4),
-        Text('Passeport rempli à $progression %', style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: Teintes.cobalt)),
-      ],
-    ]);
-    if (!vertical) {
-      return Verre(
-        marge: const EdgeInsets.fromLTRB(14, 14, 8, 14),
-        child: Row(children: [
-          _avatar(84),
-          const SizedBox(width: 14),
-          Expanded(child: textes),
-          IconButton(tooltip: 'Modifier mes informations', onPressed: _modifier, icon: const Icon(Icons.edit_outlined, color: Teintes.cobalt)),
-        ]),
-      );
-    }
-    return Verre(
-      marge: const EdgeInsets.fromLTRB(20, 24, 20, 20),
-      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        Center(child: _avatar(124)),
-        const SizedBox(height: 12),
-        textes,
-        const SizedBox(height: 16),
-        OutlinedButton.icon(onPressed: _modifier, icon: const Icon(Icons.edit_outlined, size: 18), label: const Text('Modifier mes informations')),
-        if (sansPhoto) TextButton(onPressed: _changerPhoto, child: const Text('Ajouter une photo')),
+      child: Stack(children: [
+        const Positioned(right: -50, top: -50, child: CircleAvatar(radius: 95, backgroundColor: Color(0x14FFFFFF))),
+        const Positioned(right: 6, top: 10, child: MascotteSa7tik(pose: PoseSa7tik.salut, hauteur: 104)),
+        Padding(
+          padding: const EdgeInsets.all(20),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Container(
+              padding: const EdgeInsets.all(5),
+              decoration: const BoxDecoration(color: Colors.white, shape: BoxShape.circle),
+              child: _avatar(vertical ? 104 : 80),
+            ),
+            const SizedBox(height: 14),
+            Text(_nomComplet.isEmpty ? 'Mon compte' : _nomComplet, style: const TextStyle(fontSize: 23, height: 1.15, fontWeight: FontWeight.w800, color: Colors.white)),
+            if (telephone.isNotEmpty) Text(telephone, style: const TextStyle(fontSize: 14, color: Color(0xFFCFDDF8))),
+            if (db.auth.currentUser?.email case final email?) Text(email, style: const TextStyle(fontSize: 13, color: Color(0xFFCFDDF8))),
+            if (progression != null) ...[
+              const SizedBox(height: 14),
+              Text('Passeport santé rempli à $progression %', style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: Colors.white)),
+              const SizedBox(height: 6),
+              LinearProgressIndicator(value: progression / 100, minHeight: 7, borderRadius: BorderRadius.circular(8), backgroundColor: const Color(0x33FFFFFF), color: const Color(0xFF6FE3F0)),
+            ],
+            const SizedBox(height: 16),
+            Wrap(spacing: 8, runSpacing: 8, children: [
+              FilledButton.icon(
+                style: FilledButton.styleFrom(backgroundColor: Colors.white, foregroundColor: Teintes.cobalt),
+                onPressed: _modifier,
+                icon: const Icon(Icons.edit_outlined, size: 18),
+                label: const Text('Modifier mes informations'),
+              ),
+              if (sansPhoto) TextButton(style: TextButton.styleFrom(foregroundColor: Colors.white), onPressed: _changerPhoto, child: const Text('Ajouter une photo')),
+            ]),
+          ]),
+        ),
       ]),
     );
   }
 
   void _modifier() => _ouvrir(const PageModifierProfil());
 
+  Widget _tuile(IconData icone, Color couleur, String titre, String detail, VoidCallback onTap) => Material(
+        color: Color.alphaBlend(couleur.withValues(alpha: .06), Colors.white),
+        elevation: 2,
+        shadowColor: couleur.withValues(alpha: .25),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22), side: BorderSide(color: couleur.withValues(alpha: .22))),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.all(14),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              CircleAvatar(radius: 20, backgroundColor: couleur, child: Icon(icone, color: Colors.white, size: 21)),
+              const SizedBox(height: 12),
+              Text(titre, style: const TextStyle(fontSize: 14, height: 1.2, fontWeight: FontWeight.w800, color: Teintes.encre)),
+              const SizedBox(height: 4),
+              Text(detail, style: const TextStyle(fontSize: 12, height: 1.3, color: Teintes.encreDouce)),
+            ]),
+          ),
+        ),
+      );
+
+  Widget _paire(Widget a, Widget b) => IntrinsicHeight(
+        child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [Expanded(child: a), const SizedBox(width: 10), Expanded(child: b)]),
+      );
+
   List<Widget> _menu() {
     final rdv = widget.donnees.rendezVous, alertes = widget.donnees.alertes, visites = widget.donnees.visites;
     String compte(int n, String un, String plusieurs) => n == 1 ? '1 $un' : '$n $plusieurs';
     return [
-      GroupeMenu(titre: 'Mon suivi', lignes: [
-        LigneMenu(
-          icone: Icons.event_note_outlined,
-          titre: 'Mes activités',
-          detail: rdv == null || rdv.isEmpty ? 'Rendez-vous, réservations et soins' : 'Prochain rendez-vous ${dateCourte(DateTime.parse('${rdv.first['debut']}'))}',
-          onTap: () => _ouvrir(const PageActivites()),
+      const Padding(
+        padding: EdgeInsets.fromLTRB(4, 0, 0, 10),
+        child: Text('Mon suivi', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800, color: Teintes.encre)),
+      ),
+      _paire(
+        _tuile(Icons.event_note_outlined, Teintes.cobalt, 'Mes activités', rdv == null || rdv.isEmpty ? 'Rendez-vous, réservations et soins' : 'Prochain rendez-vous ${dateCourte(DateTime.parse('${rdv.first['debut']}'))}', () => _ouvrir(const PageActivites())),
+        _tuile(Icons.notifications_active_outlined, Teintes.ambre, 'Alertes de stock', alertes == null || alertes.isEmpty ? 'Être prévenu du retour d’un médicament' : compte(alertes.length, 'alerte active', 'alertes actives'), () => _ouvrir(const PageAlertes())),
+      ),
+      const SizedBox(height: 10),
+      _paire(
+        _tuile(Icons.history, Teintes.sarcelle, 'Historique des visites', visites == null || visites.isEmpty ? 'Consultations et soins terminés' : compte(visites.length, 'visite terminée', 'visites terminées'), () => _ouvrir(const PageHistorique())),
+        _tuile(Icons.groups_outlined, const Color(0xFF6B4FD8), 'Mes soignants et pharmacies', 'Les retrouver et les appeler', () => _ouvrir(const PageContacts())),
+      ),
+      const SizedBox(height: 14),
+      Material(
+        color: Color.alphaBlend(Teintes.urgence.withValues(alpha: .07), Colors.white),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20), side: BorderSide(color: Teintes.urgence.withValues(alpha: .25))),
+        clipBehavior: Clip.antiAlias,
+        child: ListTile(
+          onTap: () => lancer(context, 'tel:190'),
+          contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+          leading: const CircleAvatar(backgroundColor: Teintes.urgence, child: Icon(Icons.call, color: Colors.white, size: 20)),
+          title: const Text('Urgence médicale', style: TextStyle(fontWeight: FontWeight.w800, color: Teintes.urgence)),
+          subtitle: const Text('Appeler le SAMU au 190', style: TextStyle(fontSize: 12.5, color: Teintes.encreDouce)),
+          trailing: const Icon(Icons.chevron_right, color: Teintes.urgence),
         ),
-        LigneMenu(
-          icone: Icons.notifications_active_outlined,
-          titre: 'Alertes de stock',
-          detail: alertes == null || alertes.isEmpty ? 'Être prévenu du retour d’un médicament' : compte(alertes.length, 'alerte active', 'alertes actives'),
-          onTap: () => _ouvrir(const PageAlertes()),
-        ),
-        LigneMenu(
-          icone: Icons.history,
-          titre: 'Historique des visites',
-          detail: visites == null || visites.isEmpty ? 'Consultations et soins terminés' : compte(visites.length, 'visite terminée', 'visites terminées'),
-          onTap: () => _ouvrir(const PageHistorique()),
-        ),
-        LigneMenu(icone: Icons.groups_outlined, titre: 'Mes soignants et pharmacies', detail: 'Les retrouver et les appeler', onTap: () => _ouvrir(const PageContacts())),
-      ]),
-      const SizedBox(height: 18),
-      GroupeMenu(titre: 'Compte', lignes: [
-        LigneMenu(icone: Icons.settings_outlined, titre: 'Paramètres', detail: 'Mot de passe, confidentialité, déconnexion', onTap: () => _ouvrir(const PageParametres())),
-        LigneMenu(icone: Icons.call_outlined, titre: 'Urgence : appeler le 190', couleur: Teintes.urgence, onTap: () => lancer(context, 'tel:190')),
-      ]),
+      ),
     ];
   }
 

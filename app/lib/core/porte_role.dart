@@ -38,7 +38,7 @@ class _PorteRoleState extends State<PorteRole> {
         }
         if (snap.hasError) {
           return EcranEspace(
-            titre: 'HealthConnect',
+            titre: 'Sa7tik binydik',
             corps: Center(child: Text('Erreur : ${snap.error}')),
           );
         }
@@ -53,7 +53,7 @@ class _PorteRoleState extends State<PorteRole> {
             return const InfirmierAccueil();
           case null:
             return const EcranEspace(
-              titre: 'HealthConnect',
+              titre: 'Sa7tik binydik',
               corps: Center(child: Text('Rôle inconnu pour ce compte.')),
             );
         }

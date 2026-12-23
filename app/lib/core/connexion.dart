@@ -328,7 +328,7 @@ class _EcranConnexionState extends State<EcranConnexion> {
             _inscription
                 ? 'Quelques informations suffisent pour accéder à vos services de santé.'
                 : (_espace?.texte ??
-                      'Connectez-vous pour retrouver votre espace HealthConnect.'),
+                      'Connectez-vous pour retrouver votre espace Sa7tik binydik.'),
             style: t.bodyLarge,
           ),
           const SizedBox(height: 28),

@@ -144,6 +144,7 @@ class _ClientAccueilState extends State<ClientAccueil> {
         child: CallbackShortcuts(
           bindings: {
             const SingleActivator(LogicalKeyboardKey.escape): () {
+              _etat.reduireIa();
               if (vue == VueClient.carte || vue == VueClient.ia) _etat.aller(VueClient.accueil);
             },
           },
@@ -253,6 +254,7 @@ class _ClientAccueilState extends State<ClientAccueil> {
             donnees: _donnees,
             chargement: _chargement,
             onRendezVous: () => _ouvrir(const PageActivites()),
+            onPrendreRdv: () => _etat.aller(VueClient.rendezVous),
             onAlertes: () => _ouvrir(const PageAlertes()),
             onVisites: () => _ouvrir(const PageHistorique()),
           ),
@@ -281,7 +283,11 @@ class _ClientAccueilState extends State<ClientAccueil> {
         key: const ValueKey('ia'),
         vue == VueClient.ia || etroit ? plein : z.ia,
         visible: vue == VueClient.ia || (accueil && !etroit),
-        Verre(
+        // Un clic hors de l'assistant (et des poignées) lui rend sa largeur
+        TapRegion(
+          groupId: 'ia',
+          onTapOutside: (_) => _etat.reduireIa(),
+          child: Verre(
           rayon: rayon,
           child: widget.assistant ??
               PageSanteIa(
@@ -292,8 +298,10 @@ class _ClientAccueilState extends State<ClientAccueil> {
                 onDemanderSoin: ({typeSoin, infirmier}) => _ouvrir(PageDemandeSoin(typeSoin: typeSoin, infirmierId: infirmier == null ? null : '${infirmier['id']}')),
                 onReserver: _reserver,
                 mascotteDehors: !etroit,
+                onSaisie: _etat.agrandirIa,
                 actionEntete: (largeur) => BoutonPleinEcran(actif: vue == VueClient.ia, court: vue != VueClient.ia || largeur < 620, onTap: () => _etat.basculerPleinEcran(VueClient.ia)),
               ),
+          ),
         ),
       ),
       if (accueil && etroit)
@@ -328,7 +336,7 @@ class _ClientAccueilState extends State<ClientAccueil> {
           duration: duree,
           curve: Curves.easeInOutCubic,
           rect: z.poigneeIa!,
-          child: _poignee(Colonne.ia, 'Étirer la carte ou l’IA Santé', z.ia.width, -1, taille, format),
+          child: TapRegion(groupId: 'ia', child: _poignee(Colonne.ia, 'Étirer la carte ou l’IA Santé', z.ia.width, -1, taille, format)),
         ),
     ]);
   }

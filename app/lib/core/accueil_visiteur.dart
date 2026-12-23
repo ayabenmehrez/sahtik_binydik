@@ -2,6 +2,11 @@ import 'package:material_ui/material_ui.dart';
 
 import 'animations.dart';
 import 'carte_publique.dart';
+import '../espaces/client/authentification/page_connexion_client.dart';
+import '../espaces/infirmier/authentification/page_connexion_infirmier.dart';
+import '../espaces/medecin/authentification/page_connexion_medecin.dart';
+import '../espaces/pharmacie/authentification/page_connexion_pharmacie.dart';
+import '../espaces/client/authentification/page_inscription_client.dart';
 import 'connexion.dart';
 import 'marque.dart';
 import 'role.dart';
@@ -23,6 +28,7 @@ class AccueilVisiteur extends StatefulWidget {
 
 class _AccueilVisiteurState extends State<AccueilVisiteur> {
   final _defilement = ScrollController();
+  final _espaces = GlobalKey();
   final _barre = ValueNotifier(0); // 0 transparente, 1 sombre, 2 claire
 
   @override
@@ -42,13 +48,21 @@ class _AccueilVisiteurState extends State<AccueilVisiteur> {
     super.dispose();
   }
 
+  bool _versInscription = false;
+
   void _connexion({bool inscription = false, RoleUtilisateur? role}) {
     Navigator.of(context).push(PageRouteBuilder(
       transitionDuration: const Duration(milliseconds: 450),
-      pageBuilder: (_, _, _) => EcranConnexion(
-        inscriptionInitiale: inscription,
-        roleInitial: role,
-      ),
+      pageBuilder: (_, _, _) => switch (role) {
+        RoleUtilisateur.client => Stack(children: [
+            inscription ? const PageInscriptionClient() : const PageConnexionClient(),
+            const SafeArea(child: Material(type: MaterialType.transparency, child: BackButton())),
+          ]),
+        RoleUtilisateur.pharmacien => const PageConnexionPharmacie(),
+        RoleUtilisateur.medecin => const PageConnexionMedecin(),
+        RoleUtilisateur.infirmier => const PageConnexionInfirmier(),
+        null => EcranConnexion(inscriptionInitiale: inscription),
+      },
       transitionsBuilder: (_, a, _, enfant) => FadeTransition(
         opacity: CurvedAnimation(parent: a, curve: Curves.easeOut),
         child: SlideTransition(
@@ -58,6 +72,14 @@ class _AccueilVisiteurState extends State<AccueilVisiteur> {
         ),
       ),
     ));
+  }
+
+  /// « Se connecter » : montre les quatre espaces ; chaque « Accès » ouvre sa connexion.
+  void _choisirEspace({bool inscription = false}) {
+    _versInscription = inscription;
+    final cible = _espaces.currentContext;
+    if (cible == null) return;
+    Scrollable.ensureVisible(cible, duration: const Duration(milliseconds: 800), curve: courbeDouce);
   }
 
   @override
@@ -76,8 +98,8 @@ class _AccueilVisiteurState extends State<AccueilVisiteur> {
                     large: large,
                     moyen: moyen,
                     hauteurEcran: c.maxHeight,
-                    onInscription: () => _connexion(inscription: true),
-                    onConnexion: _connexion,
+                    onInscription: () => _choisirEspace(inscription: true),
+                    onConnexion: () => _choisirEspace(),
                     onDecouvrir: () => _defilement.animateTo(
                       c.maxHeight - 60,
                       duration: const Duration(milliseconds: 900),
@@ -86,12 +108,12 @@ class _AccueilVisiteurState extends State<AccueilVisiteur> {
                   ),
                 ),
                 if (!large) const SliverToBoxAdapter(child: _CarteMobile()),
-                SliverToBoxAdapter(child: SectionEspaces(onAcces: (r) => _connexion(role: r))),
+                SliverToBoxAdapter(key: _espaces, child: SectionEspaces(onAcces: (r) => _connexion(role: r, inscription: _versInscription))),
                 SliverToBoxAdapter(child: _Etapes(large: moyen)),
                 SliverToBoxAdapter(
                   child: BandeauCloture(
-                    onInscription: () => _connexion(inscription: true),
-                    onConnexion: _connexion,
+                    onInscription: () => _choisirEspace(inscription: true),
+                    onConnexion: () => _choisirEspace(),
                   ),
                 ),
               ],
@@ -105,8 +127,8 @@ class _AccueilVisiteurState extends State<AccueilVisiteur> {
                 builder: (_, etat, _) => _BarreNavigation(
                   etat: etat,
                   moyen: moyen,
-                  onConnexion: _connexion,
-                  onInscription: () => _connexion(inscription: true),
+                  onConnexion: () => _choisirEspace(),
+                  onInscription: () => _choisirEspace(inscription: true),
                 ),
               ),
             ),

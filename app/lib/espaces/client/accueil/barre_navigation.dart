@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../authentification/composants_auth.dart' show authAssetLogo;
+import '../compte/pages_profil.dart' show PageParametres;
 import 'donnees_accueil.dart';
 import 'etat_accueil.dart';
 import 'style_accueil.dart';
@@ -46,8 +47,7 @@ class BarreHaute extends StatelessWidget {
               if (marque) ...[
                 const SizedBox(width: 10),
                 Flexible(child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Text('HealthConnect', maxLines: 1, overflow: TextOverflow.ellipsis, style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w800, letterSpacing: -.4, height: 1.1, color: Teintes.encre)),
-                  const Text('Sa7tik bin ydik', maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12, color: Teintes.encreDouce, height: 1.3)),
+                  Text('Sa7tik binydik', maxLines: 1, overflow: TextOverflow.ellipsis, style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w800, letterSpacing: -.4, height: 1.1, color: Teintes.encre)),
                 ])),
               ],
             ]),
@@ -60,6 +60,11 @@ class BarreHaute extends StatelessWidget {
             backgroundColor: Teintes.urgence,
             offset: const Offset(-4, 4),
             child: IconButton(tooltip: 'Notifications', onPressed: onNotifications, icon: const Icon(Icons.notifications_none_rounded, color: Teintes.encre)),
+          ),
+          IconButton(
+            tooltip: 'Paramètres',
+            onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const PageParametres())),
+            icon: const Icon(Icons.settings_outlined, color: Teintes.encre),
           ),
           const SizedBox(width: 4),
           Tooltip(

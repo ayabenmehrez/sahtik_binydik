@@ -29,6 +29,7 @@ class PageSanteIa extends StatefulWidget {
     this.onRechercheDirecte,
     this.prenom,
     this.actionEntete,
+    this.onSaisie,
     this.mascotteDehors = false,
   });
 
@@ -52,6 +53,9 @@ class PageSanteIa extends StatefulWidget {
 
   /// Bouton ajouté à l'en-tête par l'écran qui contient l'assistant (plein écran).
   final Widget Function(double largeur)? actionEntete;
+
+  /// Le client touche le champ ou écrit : l'accueil agrandit l'assistant.
+  final VoidCallback? onSaisie;
 
   /// true : l'accueil dessine la mascotte par-dessus le bord du panneau, l'en-tête lui garde sa place.
   final bool mascotteDehors;
@@ -237,7 +241,7 @@ class PageSanteIaState extends State<PageSanteIa> {
         title: const Text('Avant de commencer', style: TextStyle(fontWeight: FontWeight.w800)),
         content: const Text(
           "Tes messages sont envoyés à un fournisseur d'intelligence artificielle pour être compris. "
-          "Aucun nom, e-mail ni identifiant de ton compte ne lui est transmis, et HealthConnect n'enregistre pas tes conversations. "
+          "Aucun nom, e-mail ni identifiant de ton compte ne lui est transmis, et Sa7tik binydik n'enregistre pas tes conversations. "
           "Avec l'offre gratuite utilisée pendant les essais, Google peut utiliser les messages pour améliorer ses produits : "
           "n'écris ni nom, ni adresse, ni numéro.\n\n"
           "L'assistant ne remplace pas un médecin et ne fait aucun diagnostic.\n\n"
@@ -564,14 +568,14 @@ class PageSanteIaState extends State<PageSanteIa> {
           ]),
           const SizedBox(height: 14),
           Wrap(spacing: 8, runSpacing: 8, children: [
-            for (final (icone, couleur, titre, exemple) in _capacites)
+            for (final (icone, _, titre, exemple) in _capacites)
               if (exemple.isNotEmpty)
                 Tooltip(
                   message: exemple,
                   child: ActionChip(
                     materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
                     padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
-                    avatar: Icon(icone, size: 17, color: couleur),
+                    avatar: Icon(icone, size: 17, color: authBleu),
                     label: Text(titre, overflow: TextOverflow.visible),
                     labelStyle: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: authBleuFonce),
                     backgroundColor: Colors.white,
@@ -616,37 +620,46 @@ class PageSanteIaState extends State<PageSanteIa> {
 
   Widget _accueilLarge() => Center(
         child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 940),
+          constraints: const BoxConstraints(maxWidth: 820),
           child: ListView(
-        padding: const EdgeInsets.fromLTRB(24, 28, 24, 20),
-        children: [
-          Text(_salut, style: const TextStyle(fontSize: 26, fontWeight: FontWeight.w800, color: authBleuFonce, letterSpacing: -0.5)),
-          const SizedBox(height: 6),
-          const Text(
-            "Je t'oriente vers le bon professionnel, je trouve les pharmacies qui ont tes médicaments "
-            "et je réponds à tes questions de santé, en français, en arabe ou en darija.",
-            style: TextStyle(color: _gris, height: 1.4),
-          ),
-          const SizedBox(height: 18),
-          LayoutBuilder(builder: (context, c) {
-            final colonnes = c.maxWidth > 700 ? 3 : 2;
-            final largeur = (c.maxWidth - 12 * (colonnes - 1)) / colonnes;
-            return Wrap(spacing: 12, runSpacing: 12, children: [
-              for (final (icone, couleur, titre, exemple) in _capacites)
-                SizedBox(
-                  width: largeur,
-                  child: _CarteCapacite(
-                    icone: icone,
-                    couleur: couleur,
-                    titre: titre,
-                    exemple: exemple.isEmpty ? (appareilMobile ? 'Photo ou import' : 'Import d’une image') : '« $exemple »',
-                    onTap: () => exemple.isEmpty ? _ouvrirScanner() : _envoyer(exemple),
-                  ),
+            padding: const EdgeInsets.fromLTRB(24, 24, 24, 20),
+            children: [
+              const Center(
+                child: CircleAvatar(
+                  radius: 62,
+                  backgroundColor: Color(0xFFE6EEFC),
+                  child: MascotteSa7tik(pose: PoseSa7tik.face, hauteur: 108, ombre: true),
                 ),
-            ]);
-          }),
-          ..._recentes(),
-        ],
+              ),
+              const SizedBox(height: 16),
+              Text(_salut, textAlign: TextAlign.center, style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w800, color: authBleuFonce, letterSpacing: -0.5)),
+              const SizedBox(height: 8),
+              const Text(
+                "Je t'oriente vers le bon professionnel, je trouve les pharmacies qui ont tes médicaments "
+                "et je réponds à tes questions de santé, en français, en arabe ou en darija.",
+                textAlign: TextAlign.center,
+                style: TextStyle(color: _gris, height: 1.5),
+              ),
+              const SizedBox(height: 24),
+              LayoutBuilder(builder: (context, c) {
+                final colonnes = c.maxWidth > 600 ? 2 : 1;
+                final largeur = (c.maxWidth - 12 * (colonnes - 1)) / colonnes;
+                return Wrap(spacing: 12, runSpacing: 12, children: [
+                  for (final (icone, _, titre, exemple) in _capacites)
+                    SizedBox(
+                      width: largeur,
+                      child: _CarteCapacite(
+                        icone: icone,
+                        couleur: authBleu,
+                        titre: titre,
+                        exemple: exemple.isEmpty ? (appareilMobile ? 'Photo ou import' : 'Import d’une image') : '« $exemple »',
+                        onTap: () => exemple.isEmpty ? _ouvrirScanner() : _envoyer(exemple),
+                      ),
+                    ),
+                ]);
+              }),
+              ..._recentes(),
+            ],
           ),
         ),
       );
@@ -802,7 +815,11 @@ class PageSanteIaState extends State<PageSanteIa> {
               textInputAction: TextInputAction.send,
               textCapitalization: TextCapitalization.sentences,
               onSubmitted: (_) => _envoyer(),
-              onChanged: (_) => setState(() {}),
+              onTap: widget.onSaisie,
+              onChanged: (_) {
+                setState(() {});
+                widget.onSaisie?.call();
+              },
               decoration: InputDecoration(
                 counterText: '',
                 hintText: 'Pose ta question à Sa7tik…',
@@ -844,24 +861,25 @@ class _CarteCapacite extends StatelessWidget {
           borderRadius: BorderRadius.circular(18),
           onTap: onTap,
           child: Container(
-            constraints: const BoxConstraints(minHeight: 118), // grandit avec la taille de texte du téléphone
+            constraints: const BoxConstraints(minHeight: 76), // grandit avec la taille de texte du téléphone
             padding: const EdgeInsets.all(14),
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(18),
-              border: Border.all(color: const Color(0xFFE3EAF6)),
-            ),
-            child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+            decoration: BoxDecoration(borderRadius: BorderRadius.circular(18), border: Border.all(color: const Color(0xFFDCE5F4))),
+            child: Row(children: [
               Container(
-                width: 36,
-                height: 36,
-                decoration: BoxDecoration(color: couleur.withValues(alpha: 0.12), borderRadius: BorderRadius.circular(11)),
-                child: Icon(icone, color: couleur, size: 20),
+                width: 42,
+                height: 42,
+                decoration: BoxDecoration(color: couleur.withValues(alpha: 0.09), borderRadius: BorderRadius.circular(13)),
+                child: Icon(icone, color: couleur, size: 21),
               ),
-              const SizedBox(height: 14),
-              Text(titre, style: const TextStyle(fontWeight: FontWeight.w800, color: authBleuFonce, fontSize: 14)),
-              const SizedBox(height: 2),
-              Text(exemple, maxLines: 2, overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(fontSize: 11.5, color: _gris, height: 1.3)),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text(titre, style: const TextStyle(fontWeight: FontWeight.w800, color: authBleuFonce, fontSize: 14)),
+                  const SizedBox(height: 3),
+                  Text(exemple, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12, color: _gris, height: 1.3)),
+                ]),
+              ),
+              const Icon(Icons.chevron_right, size: 20, color: Color(0xFF94A3B8)),
             ]),
           ),
         ),

@@ -25,17 +25,12 @@ class Logo extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text('HealthConnect',
+            Text('Sa7tik binydik',
                 style: texte.titleMedium?.copyWith(
                     color: couleurTexte,
                     fontWeight: FontWeight.w800,
                     letterSpacing: -0.3,
                     fontSize: taille * 0.45)),
-            if (sousTitre)
-              Text('Sa7tik bin ydik',
-                  style: texte.labelSmall?.copyWith(
-                      color: clair ? Colors.white70 : Couleurs.encreDouce,
-                      letterSpacing: 0.4)),
           ],
         ),
       ],

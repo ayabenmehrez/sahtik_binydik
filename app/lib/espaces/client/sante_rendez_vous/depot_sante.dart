@@ -218,7 +218,7 @@ class DepotSante {
   Future<Position2?> localiser(String adresse) async {
     final r = await http.get(
       Uri.https('nominatim.openstreetmap.org', '/search', {'q': adresse, 'format': 'json', 'limit': '1', 'countrycodes': 'tn'}),
-      headers: kIsWeb ? null : const {'User-Agent': 'HealthConnect/1.0'},
+      headers: kIsWeb ? null : const {'User-Agent': 'Sa7tikBinydik/1.0'},
     ).timeout(const Duration(seconds: 12));
     final l = jsonDecode(r.body) as List;
     if (l.isEmpty) return null;

@@ -41,7 +41,7 @@ class HealthConnectClientApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      title: 'HealthConnect',
+      title: 'Sa7tik binydik',
       debugShowCheckedModeBanner: false,
       theme: ThemeData(
         colorSchemeSeed: const Color(0xFF0B3A8C),
