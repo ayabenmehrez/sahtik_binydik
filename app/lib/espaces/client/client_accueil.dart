@@ -7,6 +7,7 @@ import 'accueil/cartes_infos.dart';
 import 'accueil/donnees_accueil.dart';
 import 'accueil/etat_accueil.dart';
 import 'accueil/feuille_notifications.dart';
+import 'accueil/mascotte.dart';
 import 'accueil/passeport_sante.dart';
 import 'accueil/poignee.dart';
 import 'accueil/style_accueil.dart';
@@ -159,7 +160,7 @@ class _ClientAccueilState extends State<ClientAccueil> {
                     child: Column(children: [
                       if (!etroit || vue == VueClient.accueil)
                         Padding(
-                          padding: EdgeInsets.fromLTRB(etroit ? 14 : 24, etroit ? 8 : 14, etroit ? 8 : 24, etroit ? 8 : 14),
+                          padding: EdgeInsets.fromLTRB(etroit ? 14 : 24, etroit ? 8 : 14, etroit ? 8 : 24, etroit ? 8 : 26),
                           child: SizedBox(
                             height: etroit ? 44 : 54,
                             child: BarreHaute(
@@ -202,7 +203,7 @@ class _ClientAccueilState extends State<ClientAccueil> {
         ),
       ),
       page(VueClient.rendezVous, () => const PageRendezVous()),
-      page(VueClient.profil, () => PageProfil(onModifie: _charger)),
+      page(VueClient.profil, () => PageProfil(donnees: _donnees, onModifie: _charger)),
     ]);
   }
 
@@ -290,6 +291,7 @@ class _ClientAccueilState extends State<ClientAccueil> {
                 onPrendreRendezVous: (medecin) => _ouvrir(PagePriseRdv(medecinId: '${medecin['id']}')),
                 onDemanderSoin: ({typeSoin, infirmier}) => _ouvrir(PageDemandeSoin(typeSoin: typeSoin, infirmierId: infirmier == null ? null : '${infirmier['id']}')),
                 onReserver: _reserver,
+                mascotteDehors: !etroit,
                 actionEntete: (largeur) => BoutonPleinEcran(actif: vue == VueClient.ia, court: vue != VueClient.ia || largeur < 620, onTap: () => _etat.basculerPleinEcran(VueClient.ia)),
               ),
         ),
@@ -301,6 +303,16 @@ class _ClientAccueilState extends State<ClientAccueil> {
             _etat.aller(VueClient.ia);
             _santeIa.currentState?.focaliser();
           }),
+        ),
+      // La mascotte déborde du panneau : elle est dessinée au-dessus, et suit ses changements de taille
+      if (!etroit && vue != VueClient.carte)
+        AnimatedPositioned(
+          key: const ValueKey('mascotte'),
+          duration: duree,
+          curve: Curves.easeInOutCubic,
+          left: (vue == VueClient.ia ? 0 : z.ia.left) - PlaceMascotte.gauche,
+          top: (vue == VueClient.ia ? 0 : z.ia.top) - PlaceMascotte.haut,
+          child: const IgnorePointer(child: MascotteSa7tik(pose: PoseSa7tik.salut, hauteur: PlaceMascotte.hauteur, ombre: true)),
         ),
       if (accueil && z.poigneePasseport != null)
         AnimatedPositioned.fromRect(
@@ -371,12 +383,12 @@ class _EnteteCarte extends StatelessWidget {
                 style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: Teintes.encre, letterSpacing: -.2),
               ),
             ),
-            if (c.maxWidth < 660)
+            if (c.maxWidth < (pleinEcran ? 760 : 660))
               IconButton(tooltip: 'Trouver un médicament', onPressed: onMedicaments, icon: const Icon(Icons.medication_outlined, color: Teintes.cobalt))
             else
               TextButton.icon(onPressed: onMedicaments, icon: const Icon(Icons.medication_outlined, size: 19), label: const Text('Trouver un médicament')),
             const SizedBox(width: 4),
-            BoutonPleinEcran(actif: pleinEcran, onTap: onPleinEcran, court: c.maxWidth < 560),
+            BoutonPleinEcran(actif: pleinEcran, onTap: onPleinEcran, court: c.maxWidth < (pleinEcran ? 640 : 560)),
           ]),
         ),
       );
@@ -387,19 +399,23 @@ class _BarreDemander extends StatelessWidget {
   final VoidCallback onTap;
 
   @override
-  Widget build(BuildContext context) => Verre(
-        rayon: 20,
-        child: InkWell(
-          onTap: onTap,
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 12),
-            child: Row(children: [
-              Image.asset('assets/images/robot_ia.png', height: 38, errorBuilder: (_, _, _) => const Icon(Icons.auto_awesome, color: Teintes.cobalt)),
-              const SizedBox(width: 12),
-              const Expanded(child: Text('Demander à Sa7tik…', maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 15, color: Teintes.encreDouce))),
-              const Icon(Icons.arrow_upward_rounded, color: Teintes.cobalt),
-            ]),
+  Widget build(BuildContext context) => Stack(clipBehavior: Clip.none, children: [
+        Positioned.fill(
+          child: Verre(
+            rayon: 20,
+            child: InkWell(
+              onTap: onTap,
+              child: const Padding(
+                padding: EdgeInsets.only(left: 62, right: 14),
+                child: Row(children: [
+                  Expanded(child: Text('Demander à Sa7tik…', maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 15, color: Teintes.encreDouce))),
+                  Icon(Icons.arrow_upward_rounded, color: Teintes.cobalt),
+                ]),
+              ),
+            ),
           ),
         ),
-      );
+        // Dépasse un peu de la barre, dans l'espace libre sous la carte
+        const Positioned(left: 12, bottom: 4, child: IgnorePointer(child: MascotteSa7tik(pose: PoseSa7tik.salut, hauteur: 60, ombre: true))),
+      ]);
 }

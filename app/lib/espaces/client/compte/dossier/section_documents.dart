@@ -22,6 +22,7 @@ class SectionDocuments extends StatefulWidget {
 
 class _SectionDocumentsState extends State<SectionDocuments> {
   bool _envoi = false;
+  String? _filtre;
 
   Future<void> _deposer() async {
     final XFile? f;
@@ -78,13 +79,35 @@ class _SectionDocumentsState extends State<SectionDocuments> {
   }
 
   @override
-  Widget build(BuildContext context) => Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+  Widget build(BuildContext context) {
+    final presentes = {for (final d in widget.documents) d.categorie};
+    final filtre = presentes.contains(_filtre) ? _filtre : null;
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        if (presentes.length > 1)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 6),
+            child: Wrap(spacing: 8, runSpacing: 8, children: [
+              for (final c in <String?>[null, ...categoriesDocument.keys.where(presentes.contains)])
+                ChoiceChip(
+                  showCheckmark: false,
+                  label: Text(c == null ? 'Tous (${widget.documents.length})' : '${categoriesDocument[c]} (${widget.documents.where((d) => d.categorie == c).length})'),
+                  labelStyle: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: filtre == c ? Colors.white : Teintes.encre),
+                  selected: filtre == c,
+                  selectedColor: Teintes.cobalt,
+                  backgroundColor: Colors.white,
+                  side: BorderSide(color: filtre == c ? Teintes.cobalt : Teintes.filet),
+                  shape: const StadiumBorder(),
+                  onSelected: (_) => setState(() => _filtre = c),
+                ),
+            ]),
+          ),
         if (widget.documents.isEmpty)
           const Padding(
             padding: EdgeInsets.only(bottom: 14),
             child: Text('Aucun document. Déposez vos analyses, imageries ou comptes rendus.', style: TextStyle(fontSize: 13.5, color: Teintes.encreDouce)),
           ),
         for (final d in widget.documents)
+          if (filtre == null || d.categorie == filtre)
           ListTile(
             contentPadding: EdgeInsets.zero,
             onTap: () => _ouvrir(d),
@@ -102,6 +125,7 @@ class _SectionDocumentsState extends State<SectionDocuments> {
           const Text('PDF, JPEG ou PNG, 10 Mo au plus', style: TextStyle(fontSize: 12.5, color: Teintes.encreDouce)),
         ]),
       ]);
+  }
 }
 
 /// Le lien ne vit que 60 secondes : il est demandé à l'ouverture. Le PDF s'ouvre sur un second appui,

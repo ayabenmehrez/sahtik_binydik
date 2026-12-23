@@ -78,6 +78,7 @@ ThemeData themeClient(ThemeData base, {double largeur = 600}) {
       constraints: const BoxConstraints(minWidth: 280, maxWidth: 560),
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
     ),
+    textSelectionTheme: const TextSelectionThemeData(cursorColor: Teintes.cobalt, selectionColor: Color(0x331548B8), selectionHandleColor: Teintes.cobalt),
     dividerTheme: const DividerThemeData(color: Teintes.filet, space: 1),
   );
 }

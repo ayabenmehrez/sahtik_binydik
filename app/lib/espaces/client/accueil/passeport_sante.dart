@@ -9,7 +9,7 @@ import 'style_accueil.dart';
 /// Raccourci du passeport.
 typedef Acces = ({IconData icone, String titre, VoidCallback onTap});
 
-/// Colonne gauche : identité, repères utiles à un soignant, avancement, accès rapides et urgence.
+/// Colonne gauche : identité, repères utiles à un soignant, avancement, accès rapides.
 class PasseportSante extends StatelessWidget {
   const PasseportSante({
     super.key,
@@ -53,15 +53,13 @@ class PasseportSante extends StatelessWidget {
               ]),
             ),
             const SizedBox(width: 8),
-            const Flexible(flex: 0, child: BoutonUrgence(court: true)),
+            const Flexible(flex: 0, child: BoutonUrgence()),
           ]),
         ),
       );
 
-  Widget _colonne(BuildContext context) => Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        Expanded(
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.fromLTRB(18, 20, 18, 12),
+  Widget _colonne(BuildContext context) => SingleChildScrollView(
+            padding: const EdgeInsets.fromLTRB(18, 20, 18, 16),
             child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
               Center(child: AvatarProgression(donnees: donnees, taille: 104)),
               const SizedBox(height: 12),
@@ -83,10 +81,7 @@ class PasseportSante extends StatelessWidget {
               const SizedBox(height: 8),
               for (final a in acces) _ligne(a),
             ]),
-          ),
-        ),
-        const _Urgence(),
-      ]);
+          );
 
   /// Les trois informations demandées en premier par un soignant.
   Widget _reperes() {
@@ -165,37 +160,9 @@ class PasseportSante extends StatelessWidget {
       );
 }
 
-/// Toujours visible en bas du passeport, même quand le reste défile.
-class _Urgence extends StatelessWidget {
-  const _Urgence();
-
-  @override
-  Widget build(BuildContext context) => Container(
-        margin: const EdgeInsets.fromLTRB(12, 0, 12, 12),
-        padding: const EdgeInsets.all(12),
-        decoration: BoxDecoration(color: Teintes.urgenceFond, borderRadius: BorderRadius.circular(16), border: Border.all(color: const Color(0xFFF3CFCC))),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          const Text('Urgence', style: TextStyle(fontWeight: FontWeight.w800, color: Color(0xFF8E1B1B), fontSize: 13.5)),
-          const SizedBox(height: 8),
-          Row(children: [
-            const Expanded(child: BoutonUrgence()),
-            const SizedBox(width: 8),
-            Tooltip(
-              message: 'Appeler la protection civile',
-              child: OutlinedButton(
-                onPressed: () => lancer(context, 'tel:198'),
-                style: OutlinedButton.styleFrom(foregroundColor: const Color(0xFF8E1B1B), side: const BorderSide(color: Color(0xFFE5B5B2)), padding: const EdgeInsets.symmetric(horizontal: 12)),
-                child: const Text('198'),
-              ),
-            ),
-          ]),
-        ]),
-      );
-}
-
+/// Appel du SAMU, dans le bandeau du téléphone et de la tablette.
 class BoutonUrgence extends StatelessWidget {
-  const BoutonUrgence({super.key, this.court = false});
-  final bool court;
+  const BoutonUrgence({super.key});
 
   @override
   Widget build(BuildContext context) => Tooltip(
@@ -204,7 +171,7 @@ class BoutonUrgence extends StatelessWidget {
           onPressed: () => lancer(context, 'tel:190'),
           style: FilledButton.styleFrom(backgroundColor: Teintes.urgence, foregroundColor: Colors.white, padding: const EdgeInsets.symmetric(horizontal: 14), minimumSize: const Size(0, 44)),
           icon: const Icon(Icons.call, size: 18),
-          label: Text(court ? '190' : 'SAMU 190', maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w800)),
+          label: Text('190', maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w800)),
         ),
       );
 }

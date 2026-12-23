@@ -10,6 +10,7 @@ Future<ExplorerFiltres?> ouvrirFiltres(
   required ExplorerFiltres actuels,
   required List<String> specialites,
 }) {
+  FocusManager.instance.primaryFocus?.unfocus();
   return showModalBottomSheet<ExplorerFiltres>(
     context: context,
     isScrollControlled: true,

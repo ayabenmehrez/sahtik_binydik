@@ -3,6 +3,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../authentification/composants_auth.dart' show authBleu, authBleuFonce, authBleuVif;
 import '../pharmacies/explorer_modeles.dart' show gouvernorats;
+import '../accueil/mascotte.dart';
 import 'agent_service.dart';
 import 'page_scanner.dart';
 import 'scan_ordonnance_service.dart';
@@ -28,6 +29,7 @@ class PageSanteIa extends StatefulWidget {
     this.onRechercheDirecte,
     this.prenom,
     this.actionEntete,
+    this.mascotteDehors = false,
   });
 
   /// Remplacé dans les tests.
@@ -50,6 +52,9 @@ class PageSanteIa extends StatefulWidget {
 
   /// Bouton ajouté à l'en-tête par l'écran qui contient l'assistant (plein écran).
   final Widget Function(double largeur)? actionEntete;
+
+  /// true : l'accueil dessine la mascotte par-dessus le bord du panneau, l'en-tête lui garde sa place.
+  final bool mascotteDehors;
 
   @override
   State<PageSanteIa> createState() => PageSanteIaState();
@@ -453,8 +458,10 @@ class PageSanteIaState extends State<PageSanteIa> {
             padding: const EdgeInsets.fromLTRB(16, 12, 8, 10),
             child: LayoutBuilder(builder: (context, c) => Column(children: [
               Row(children: [
-                const AvatarSa7tik(taille: 44),
-                const SizedBox(width: 11),
+                if (widget.mascotteDehors)
+                  const SizedBox(width: PlaceMascotte.reserve - 16)
+                else
+                  const Padding(padding: EdgeInsets.only(right: 10), child: MascotteSa7tik(pose: PoseSa7tik.salut, hauteur: 72, ombre: true)),
                 const Expanded(
                   child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                     Text('IA Santé', maxLines: 1, overflow: TextOverflow.ellipsis,
@@ -553,7 +560,7 @@ class PageSanteIaState extends State<PageSanteIa> {
               ),
             ),
             const SizedBox(width: 4),
-            Image.asset('assets/images/robot_ia.png', height: 104, errorBuilder: (_, _, _) => const SizedBox.shrink()),
+            const MascotteSa7tik(pose: PoseSa7tik.face, hauteur: 108, ombre: true),
           ]),
           const SizedBox(height: 14),
           Wrap(spacing: 8, runSpacing: 8, children: [
@@ -565,7 +572,7 @@ class PageSanteIaState extends State<PageSanteIa> {
                     materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
                     padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
                     avatar: Icon(icone, size: 17, color: couleur),
-                    label: Text(titre),
+                    label: Text(titre, overflow: TextOverflow.visible),
                     labelStyle: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: authBleuFonce),
                     backgroundColor: Colors.white,
                     side: const BorderSide(color: Color(0xFFD7E1F1)),

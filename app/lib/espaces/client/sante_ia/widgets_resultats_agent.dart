@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../authentification/composants_auth.dart' show authBleu, authBleuFonce, authBleuVif, authOrange;
+import '../accueil/mascotte.dart';
 import 'agent_service.dart';
 import 'langue.dart';
 import 'urgence.dart';
@@ -52,46 +53,15 @@ List<Map<String, dynamic>> _liste(dynamic v) =>
 
 // ---------- Bulles ----------
 
-/// Avatar de Sa7tik (robot de la marque), avec pastille « en ligne » facultative.
+/// Tête de Sa7tik à côté des messages, entière et sans cercle.
 class AvatarSa7tik extends StatelessWidget {
-  const AvatarSa7tik({super.key, this.taille = 30, this.enLigne = false});
+  const AvatarSa7tik({super.key, this.taille = 30});
   final double taille;
-  final bool enLigne;
 
   @override
   Widget build(BuildContext context) => SizedBox(
         width: taille,
-        height: taille,
-        child: Stack(clipBehavior: Clip.none, children: [
-          Container(
-            width: taille,
-            height: taille,
-            padding: EdgeInsets.all(taille * 0.08),
-            decoration: const BoxDecoration(
-              shape: BoxShape.circle,
-              color: Colors.white,
-              boxShadow: [BoxShadow(color: Color(0x220B3A8C), blurRadius: 8, offset: Offset(0, 2))],
-            ),
-            child: ClipOval(
-              child: Image.asset('assets/images/robot_ia.png', fit: BoxFit.cover,
-                  errorBuilder: (_, _, _) => Icon(Icons.smart_toy_outlined, size: taille * 0.6, color: authBleu)),
-            ),
-          ),
-          if (enLigne)
-            Positioned(
-              right: 0,
-              bottom: 0,
-              child: Container(
-                width: taille * 0.28,
-                height: taille * 0.28,
-                decoration: BoxDecoration(
-                  color: const Color(0xFF22C55E),
-                  shape: BoxShape.circle,
-                  border: Border.all(color: Colors.white, width: 2),
-                ),
-              ),
-            ),
-        ]),
+        child: Center(heightFactor: 1, child: MascotteSa7tik(pose: PoseSa7tik.tete, hauteur: taille / PoseSa7tik.tete.proportion)),
       );
 }
 

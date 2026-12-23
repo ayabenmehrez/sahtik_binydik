@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../accueil/style_accueil.dart';
+import '../../pharmacies/explorer_modeles.dart' show sansAccents;
 import 'dossier_modeles.dart';
 
 /// Les cinq familles d'antécédents du cahier des charges, avec ajout, modification et suppression.
@@ -11,9 +12,17 @@ class SectionAntecedents extends StatelessWidget {
   final Future<bool> Function(Antecedent) onEnregistrer;
   final Future<bool> Function(Antecedent) onSupprimer;
 
+  static const _icones = {
+    'allergie': Icons.warning_amber_rounded,
+    'traitement_en_cours': Icons.medication_outlined,
+    'maladie_chronique': Icons.monitor_heart_outlined,
+    'chirurgie': Icons.healing_outlined,
+    'familial': Icons.family_restroom_outlined,
+  };
+
   void _editer(BuildContext context, String type, [Antecedent? a]) => showDialog<void>(
         context: context,
-        builder: (_) => _Fiche(type: type, antecedent: a, onEnregistrer: onEnregistrer, onSupprimer: onSupprimer),
+        builder: (_) => _Fiche(existants: [for (final x in antecedents) if (x.type == type && x.id != a?.id) x.libelle], type: type, antecedent: a, onEnregistrer: onEnregistrer, onSupprimer: onSupprimer),
       );
 
   @override
@@ -21,6 +30,8 @@ class SectionAntecedents extends StatelessWidget {
         for (final (i, (cle, titre, singulier, _)) in typesAntecedent.indexed) ...[
           if (i > 0) const Divider(height: 25),
           Row(children: [
+            Icon(_icones[cle], size: 20, color: cle == 'allergie' ? Teintes.urgence : Teintes.cobalt),
+            const SizedBox(width: 10),
             Expanded(child: Text(titre, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: Teintes.encre))),
             TextButton.icon(
               onPressed: () => _editer(context, cle),
@@ -77,7 +88,8 @@ class _Etiquette extends StatelessWidget {
 }
 
 class _Fiche extends StatefulWidget {
-  const _Fiche({required this.type, required this.antecedent, required this.onEnregistrer, required this.onSupprimer});
+  const _Fiche({required this.existants, required this.type, required this.antecedent, required this.onEnregistrer, required this.onSupprimer});
+  final List<String> existants;
   final String type;
   final Antecedent? antecedent;
   final Future<bool> Function(Antecedent) onEnregistrer, onSupprimer;
@@ -136,6 +148,7 @@ class _FicheState extends State<_Fiche> {
     // Une allergie ou un antécédent familial n'a pas de période utile
     final dates = widget.type != 'allergie' && widget.type != 'familial';
     final existant = widget.antecedent;
+    final suggestions = [for (final s in suggestionsAntecedent[widget.type] ?? const <String>[]) if (!widget.existants.contains(s)) s];
     return AlertDialog(
       title: Text(existant == null ? 'Ajouter : ${titre.toLowerCase()}' : 'Modifier : ${titre.toLowerCase()}'),
       content: SizedBox(
@@ -151,8 +164,27 @@ class _FicheState extends State<_Fiche> {
                 maxLength: 120,
                 textCapitalization: TextCapitalization.sentences,
                 decoration: InputDecoration(labelText: titre, hintText: exemple, counterText: ''),
-                validator: (v) => texteOuNull(v) == null ? 'Écrivez de quoi il s’agit.' : null,
+                validator: (v) {
+                  if (texteOuNull(v) == null) return 'Écrivez de quoi il s’agit.';
+                  return widget.existants.any((e) => sansAccents(e.trim()) == sansAccents(v!.trim())) ? 'C’est déjà dans votre dossier.' : null;
+                },
               ),
+              if (existant == null && suggestions.isNotEmpty) ...[
+                const SizedBox(height: 10),
+                Wrap(spacing: 8, runSpacing: 8, children: [
+                  for (final s in suggestions)
+                    ActionChip(
+                      materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                      visualDensity: VisualDensity.standard,
+                      label: Text(s, overflow: TextOverflow.visible),
+                      labelStyle: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: Teintes.encre),
+                      backgroundColor: Teintes.glace,
+                      side: BorderSide.none,
+                      shape: const StadiumBorder(),
+                      onPressed: () => _libelle.value = TextEditingValue(text: s, selection: TextSelection.collapsed(offset: s.length)),
+                    ),
+                ]),
+              ],
               if (dates) ...[
                 const SizedBox(height: 14),
                 Row(crossAxisAlignment: CrossAxisAlignment.start, children: [

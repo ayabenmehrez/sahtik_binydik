@@ -6,6 +6,7 @@ import 'package:geolocator/geolocator.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../pharmacies/position.dart';
 import 'langue.dart';
 
 /// Accès à l'IA Agent (Edge Function `chat-agent`, cahier client §9).
@@ -301,7 +302,7 @@ class AgentService {
       final connue = kIsWeb ? null : await Geolocator.getLastKnownPosition();
       final pos = connue ??
           await Geolocator.getCurrentPosition(
-            locationSettings: const LocationSettings(accuracy: LocationAccuracy.medium, timeLimit: Duration(seconds: 6)),
+            locationSettings: reglagesPosition(discret: true, precision: LocationAccuracy.medium, duree: const Duration(seconds: 6)),
           );
       _position = (lat: pos.latitude, lon: pos.longitude);
       _positionLe = DateTime.now();

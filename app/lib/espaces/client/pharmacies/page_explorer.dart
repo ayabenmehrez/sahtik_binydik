@@ -16,6 +16,7 @@ import 'explorer_detail.dart';
 import 'explorer_filtres.dart';
 import 'explorer_modeles.dart';
 import 'explorer_style.dart';
+import 'position.dart';
 import 'explorer_trajet.dart';
 
 const _hexType = {
@@ -158,12 +159,14 @@ class _PageExplorerState extends State<PageExplorer> {
         if (!auto) _info('Activez la localisation pour vous situer sur la carte.');
         return;
       }
-      final pos = await Geolocator.getCurrentPosition(locationSettings: const LocationSettings(accuracy: LocationAccuracy.high, timeLimit: Duration(seconds: 10)));
+      final pos = await Geolocator.getCurrentPosition(locationSettings: reglagesPosition(discret: auto));
       if (!mounted) return;
-      final villeChoisie = auto && _autourDe != null;
+      final villeChoisie = auto && (_autourDe != null || !enTunisie(pos.latitude, pos.longitude));
       setState(() {
         _moi = LatLng(pos.latitude, pos.longitude);
-        if (!villeChoisie) {
+        if (villeChoisie) {
+          _autourDe ??= 'Tunis'; // position hors de Tunisie
+        } else {
           _centre = _moi!;
           _autourDe = null;
         }
@@ -463,6 +466,7 @@ class _PageExplorerState extends State<PageExplorer> {
   }
 
   Future<void> _choisirVille() async {
+    FocusManager.instance.primaryFocus?.unfocus(); // sinon le clavier revient à la fermeture et cache la suite
     final nom = await showModalBottomSheet<String>(
       context: context,
       backgroundColor: Colors.white,

@@ -8,6 +8,7 @@ import 'package:healthconnect/espaces/client/accueil/style_accueil.dart';
 import 'package:healthconnect/espaces/client/compte/dossier/dossier_depot.dart';
 import 'package:healthconnect/espaces/client/compte/dossier/dossier_medical.dart';
 import 'package:healthconnect/espaces/client/compte/dossier/dossier_modeles.dart';
+import 'package:healthconnect/espaces/client/compte/dossier/fiche_urgence.dart';
 
 class _Faux extends DossierDepot {
   _Faux({this.consentement = true, this.panne = false});
@@ -59,6 +60,7 @@ void main() {
 
   test('dates, nombres et téléphone', () {
     expect(lireDate('7/3/1990'), DateTime(1990, 3, 7));
+    expect(lireDate('07031990'), DateTime(1990, 3, 7));
     expect(lireDate('31/02/2020'), null);
     expect(erreurDate('01/01/2030', aujourdhui: DateTime(2026)), isNotNull);
     expect(erreurDate(''), null);
@@ -86,7 +88,9 @@ void main() {
   testWidgets('repères : erreur signalée, puis enregistrés', (t) async {
     final f = _Faux();
     await ouvrir(t, f);
-    expect(find.text('Tout est enregistré'), findsOneWidget);
+    expect(find.byType(TextFormField), findsNothing);
+    await t.tap(find.text('Modifier les repères'));
+    await t.pumpAndSettle();
     await t.enterText(champ('Taille'), '1720');
     await t.enterText(champ('Date de naissance'), '07/03/1990');
     await t.pump();
@@ -102,12 +106,49 @@ void main() {
     expect(f.reperes.taille, 172.5);
     expect(f.reperes.naissance, DateTime(1990, 3, 7));
     expect(f.reperes.groupe, 'O+');
-    expect(find.text('Tout est enregistré'), findsOneWidget);
+    expect(find.byType(TextFormField), findsNothing);
+    expect(find.text('172,5 cm'), findsOneWidget);
+    expect(find.text('07/03/1990'), findsOneWidget);
+  });
+
+  testWidgets('un repère manquant ouvre directement son champ', (t) async {
+    await ouvrir(t, _Faux());
+    expect(find.text('Il reste 4 repères à remplir'), findsOneWidget);
+    await t.tap(find.widgetWithText(ActionChip, 'Poids'));
+    await t.pumpAndSettle();
+    expect(t.widget<EditableText>(find.descendant(of: champ('Poids'), matching: find.byType(EditableText))).focusNode.hasFocus, isTrue);
+    await t.tap(find.text('Annuler'));
+    await t.pumpAndSettle();
+    expect(find.byType(TextFormField), findsNothing);
+  });
+
+  testWidgets('dossier vide : le formulaire est ouvert et se ferme après l\'enregistrement', (t) async {
+    final f = _Faux()..reperes = const Reperes();
+    await ouvrir(t, f);
+    await t.enterText(champ('Poids'), '61');
+    await t.pump();
+    await t.tap(find.text('Enregistrer'));
+    await t.pumpAndSettle();
+    expect(f.reperes.poids, 61);
+    expect(find.text('61 kg'), findsOneWidget);
+    expect(find.byType(TextFormField), findsNothing);
+  });
+
+  test('fiche d\'urgence : un traitement terminé n\'y figure plus', () {
+    final l = lignesUrgence(const Reperes(), [
+      Antecedent(type: 'traitement_en_cours', libelle: 'Ancien', fin: DateTime(2026, 1, 1)),
+      const Antecedent(type: 'traitement_en_cours', libelle: 'Actuel'),
+    ], DateTime(2026, 12, 22));
+    expect(l.firstWhere((x) => x.$1 == 'Traitements').$2, 'Actuel');
+    expect(l.first.$2, 'Non renseigné');
+    expect(lignesUrgence(null, null, DateTime(2026)).first.$2, 'Lecture impossible');
   });
 
   testWidgets('sans accord, rien n\'est écrit', (t) async {
     final f = _Faux(consentement: false);
     await ouvrir(t, f);
+    await t.tap(find.text('Modifier les repères'));
+    await t.pumpAndSettle();
     await t.enterText(champ('Poids'), '70');
     await t.pump();
     await t.tap(find.text('Enregistrer'));
@@ -126,6 +167,8 @@ void main() {
   testWidgets('antécédent : une saisie en cours survit, ajout, modification, suppression', (t) async {
     final f = _Faux();
     await ouvrir(t, f);
+    await t.tap(find.text('Modifier les repères'));
+    await t.pumpAndSettle();
     await t.enterText(champ('Poids'), '66');
     await t.tap(find.text('Ajouter').first);
     await t.pumpAndSettle();
@@ -133,6 +176,15 @@ void main() {
     await t.tap(find.descendant(of: find.byType(AlertDialog), matching: find.text('Enregistrer')));
     await t.pumpAndSettle();
     expect(f.antecedents.single.type, 'allergie');
+    // Une même allergie n'est pas ajoutée deux fois
+    await t.tap(find.text('Ajouter').first);
+    await t.pumpAndSettle();
+    await t.enterText(champ('Allergie'), 'penicilline');
+    await t.tap(find.descendant(of: find.byType(AlertDialog), matching: find.text('Enregistrer')));
+    await t.pumpAndSettle();
+    expect(find.text('C’est déjà dans votre dossier.'), findsOneWidget);
+    await t.tap(find.descendant(of: find.byType(AlertDialog), matching: find.text('Annuler')));
+    await t.pumpAndSettle();
     expect(find.text('66'), findsOneWidget);
     await t.tap(find.text('Pénicilline').last); // la première est dans la fiche d'urgence
     await t.pumpAndSettle();

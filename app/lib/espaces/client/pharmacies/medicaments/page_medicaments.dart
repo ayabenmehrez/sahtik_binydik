@@ -148,6 +148,7 @@ class _PageMedicamentsState extends State<PageMedicaments> {
 
   Future<void> _choisirVille() async {
     const moi = 'Ma position';
+    FocusManager.instance.primaryFocus?.unfocus(); // sinon le clavier revient à la fermeture et cache la suite
     final nom = await showModalBottomSheet<String>(
       context: context,
       showDragHandle: true,

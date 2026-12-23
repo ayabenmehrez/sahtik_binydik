@@ -6,6 +6,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'package:healthconnect/core/theme.dart';
+import 'package:healthconnect/espaces/client/accueil/passeport_sante.dart';
+import 'package:healthconnect/espaces/client/accueil/mascotte.dart';
 import 'package:healthconnect/espaces/client/accueil/barre_navigation.dart';
 import 'package:healthconnect/espaces/client/accueil/donnees_accueil.dart';
 import 'package:healthconnect/espaces/client/accueil/etat_accueil.dart';
@@ -141,6 +143,38 @@ void main() {
       expect(find.text('Test Patient'), findsOneWidget);
     });
   }
+
+  testWidgets('mascotte : entière, sort du panneau et le suit quand il change de taille', (t) async {
+    await ouvrir(t, const Size(1440, 900));
+    final mascotte = find.byKey(const ValueKey('mascotte'));
+    void verifier() {
+      final p = t.getRect(find.byType(PageSanteIa)), m = t.getRect(mascotte);
+      expect(m.top, closeTo(p.top - PlaceMascotte.haut, 1));
+      expect(m.left, closeTo(p.left - PlaceMascotte.gauche, 1));
+      expect(m.top, greaterThanOrEqualTo(0));
+      // Elle ne couvre ni le titre ni l'avertissement
+      expect(m.overlaps(t.getRect(find.text('IA Santé'))), isFalse);
+      expect(m.bottom, lessThanOrEqualTo(t.getRect(find.textContaining('Information générale')).top));
+    }
+
+    verifier();
+    await t.drag(poignee(Colonne.ia), const Offset(900, 0));
+    await attendre(t);
+    verifier();
+    await t.tap(find.byTooltip('Afficher en plein écran').last);
+    await attendre(t);
+    verifier();
+    await t.tap(find.text('Explorer'));
+    await attendre(t);
+    expect(mascotte, findsNothing);
+  });
+
+  testWidgets('passeport : plus de carte d\'urgence sur grand écran', (t) async {
+    await ouvrir(t, const Size(1440, 900));
+    expect(find.text('198'), findsNothing);
+    expect(find.descendant(of: find.byType(PasseportSante), matching: find.text('190')), findsNothing);
+    expect(find.descendant(of: find.byType(PageSanteIa), matching: find.text('190')), findsOneWidget);
+  });
 
   testWidgets('plein écran de l\'IA : synchronisé avec le menu, puis retour', (t) async {
     await ouvrir(t, const Size(1440, 900));

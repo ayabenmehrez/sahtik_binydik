@@ -12,9 +12,12 @@ import 'section_reperes.dart';
 
 /// Dossier médical personnel : repères, antécédents, documents et accès des soignants.
 class DossierMedical extends StatefulWidget {
-  const DossierMedical({super.key, this.depot = const DossierDepot(), this.onModifie});
+  const DossierMedical({super.key, this.depot = const DossierDepot(), this.onModifie, this.nom});
 
   final DossierDepot depot;
+
+  /// Nom du patient, repris sur la fiche d'urgence.
+  final String? nom;
 
   /// Appelé après chaque enregistrement (l'accueil actualise le passeport).
   final VoidCallback? onModifie;
@@ -28,6 +31,19 @@ class DossierMedicalState extends State<DossierMedical> {
   List<Soignant>? _soignants;
   bool _consentement = false;
   int _lecture = 0;
+  final _reperes = GlobalKey<SectionReperesState>();
+  final _panneaux = List.generate(4, (_) => GlobalKey());
+
+  void _aller(int i) {
+    final c = _panneaux[i].currentContext;
+    if (c == null) return;
+    Scrollable.ensureVisible(c, duration: MediaQuery.disableAnimationsOf(context) ? Duration.zero : const Duration(milliseconds: 350), curve: Curves.easeInOutCubic);
+  }
+
+  void _completer(ChampRepere c) {
+    _aller(0);
+    _reperes.currentState?.modifier(c);
+  }
 
   @override
   void initState() {
@@ -104,21 +120,53 @@ class DossierMedicalState extends State<DossierMedical> {
     final d = _dossier;
     if (d == null) return const SizedBox(height: 320, child: Center(child: CircularProgressIndicator()));
     final depot = widget.depot;
+    final manquants = d.reperes?.manquants ?? const <ChampRepere>[];
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       if (d.reperes != null || d.antecedents != null) ...[
-        FicheUrgence(reperes: d.reperes, antecedents: d.antecedents),
+        FicheUrgence(nom: widget.nom, reperes: d.reperes, antecedents: d.antecedents),
+        const SizedBox(height: 16),
+        if (manquants.isNotEmpty) ...[
+          _Avancement(manquants: manquants, onChoisir: _completer),
+          const SizedBox(height: 16),
+        ],
+        SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          clipBehavior: Clip.none,
+          child: Row(children: [
+            for (final (i, (icone, titre, nombre)) in [
+              (Icons.monitor_heart_outlined, 'Repères', null),
+              (Icons.history_edu_outlined, 'Antécédents', d.antecedents?.length),
+              (Icons.folder_outlined, 'Documents', d.documents?.length),
+              (Icons.lock_outline, 'Accès', d.acces?.length),
+            ].indexed) ...[
+              if (i > 0) const SizedBox(width: 8),
+              ActionChip(
+                avatar: Icon(icone, size: 18, color: Teintes.cobalt),
+                label: Text(nombre == null || nombre == 0 ? titre : '$titre ($nombre)', overflow: TextOverflow.visible),
+                labelStyle: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700, color: Teintes.encre),
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
+                backgroundColor: Colors.white,
+                side: const BorderSide(color: Teintes.filet),
+                shape: const StadiumBorder(),
+                onPressed: () => _aller(i),
+              ),
+            ],
+          ]),
+        ),
         const SizedBox(height: 16),
       ],
       _Panneau(
+        key: _panneaux[0],
         titre: 'Repères médicaux',
         aide: 'Ce qu’un soignant demande en premier. Tout est facultatif et modifiable.',
         onReessayer: recharger,
         child: d.reperes == null
             ? null
-            : SectionReperes(reperes: d.reperes!, onEnregistrer: (r) => _ecrire(() => depot.enregistrerReperes(r), 'Repères enregistrés')),
+            : SectionReperes(key: _reperes, reperes: d.reperes!, onEnregistrer: (r) => _ecrire(() => depot.enregistrerReperes(r), 'Repères enregistrés')),
       ),
       const SizedBox(height: 16),
       _Panneau(
+        key: _panneaux[1],
         titre: 'Antécédents',
         aide: 'Vos allergies sont aussi transmises à Sa7tik, sans votre identité, pour qu’il en tienne compte.',
         onReessayer: recharger,
@@ -132,6 +180,7 @@ class DossierMedicalState extends State<DossierMedical> {
       ),
       const SizedBox(height: 16),
       _Panneau(
+        key: _panneaux[2],
         titre: 'Mes documents',
         aide: 'Stockage privé. Chaque lecture par un soignant est tracée.',
         onReessayer: recharger,
@@ -147,6 +196,7 @@ class DossierMedicalState extends State<DossierMedical> {
       ),
       const SizedBox(height: 16),
       _Panneau(
+        key: _panneaux[3],
         titre: 'Qui peut lire mon dossier',
         aide: 'Un médecin lit le dossier complet, un infirmier seulement l’essentiel pour le soin. Un pharmacien n’y a jamais accès.',
         onReessayer: recharger,
@@ -154,6 +204,7 @@ class DossierMedicalState extends State<DossierMedical> {
             ? null
             : SectionAcces(
                 acces: d.acces!,
+                lectures: d.lectures,
                 soignants: _soignants,
                 onRecharger: _chargerSoignants,
                 onAccorder: (s, j) => _ecrire(() => depot.accorder(s, j), 'Accès ouvert à ${s.nom}'),
@@ -164,8 +215,47 @@ class DossierMedicalState extends State<DossierMedical> {
   }
 }
 
+/// Ce qui manque encore au dossier ; chaque élément ouvre sa saisie.
+class _Avancement extends StatelessWidget {
+  const _Avancement({required this.manquants, required this.onChoisir});
+  final List<ChampRepere> manquants;
+  final ValueChanged<ChampRepere> onChoisir;
+
+  @override
+  Widget build(BuildContext context) {
+    final total = ChampRepere.values.length, faits = total - manquants.length;
+    return Verre(
+      marge: const EdgeInsets.fromLTRB(20, 16, 20, 18),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Row(children: [
+          Expanded(child: Text(faits == 0 ? 'Commencez votre dossier' : 'Il reste ${manquants.length} repère${manquants.length > 1 ? 's' : ''} à remplir', style: const TextStyle(fontSize: 15.5, fontWeight: FontWeight.w800, color: Teintes.encre))),
+          Text('$faits sur $total', style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: Teintes.encreDouce)),
+        ]),
+        const SizedBox(height: 10),
+        LinearProgressIndicator(value: faits / total, minHeight: 6, borderRadius: BorderRadius.circular(3), color: Teintes.cobalt, backgroundColor: const Color(0xFFDDE6F5)),
+        const SizedBox(height: 14),
+        Wrap(spacing: 8, runSpacing: 8, children: [
+          for (final m in manquants)
+            ActionChip(
+              avatar: const Icon(Icons.add, size: 17, color: Teintes.cobalt),
+              materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              visualDensity: VisualDensity.standard,
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 9),
+              label: Text(m.titre, overflow: TextOverflow.visible),
+              labelStyle: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: Teintes.cobalt),
+              backgroundColor: Teintes.glace,
+              side: BorderSide.none,
+              shape: const StadiumBorder(),
+              onPressed: () => onChoisir(m),
+            ),
+        ]),
+      ]),
+    );
+  }
+}
+
 class _Panneau extends StatelessWidget {
-  const _Panneau({required this.titre, required this.aide, required this.child, required this.onReessayer});
+  const _Panneau({super.key, required this.titre, required this.aide, required this.child, required this.onReessayer});
   final String titre, aide;
 
   /// null = lecture impossible.

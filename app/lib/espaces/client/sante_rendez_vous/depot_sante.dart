@@ -6,6 +6,7 @@ import 'package:http/http.dart' as http;
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../pharmacies/explorer_modeles.dart';
+import '../pharmacies/position.dart';
 
 typedef Position2 = ({double lat, double lng});
 
@@ -118,7 +119,9 @@ Future<Position2?> lirePosition({bool demander = true}) async {
     var p = await Geolocator.checkPermission();
     if (p == LocationPermission.denied && demander) p = await Geolocator.requestPermission();
     if (p != LocationPermission.always && p != LocationPermission.whileInUse) return null;
-    final pos = await Geolocator.getCurrentPosition(locationSettings: const LocationSettings(accuracy: LocationAccuracy.high, timeLimit: Duration(seconds: 10)));
+    final pos = await Geolocator.getCurrentPosition(locationSettings: reglagesPosition(discret: !demander));
+    // Hors de Tunisie, une distance de milliers de kilomètres n'aide personne
+    if (!demander && !enTunisie(pos.latitude, pos.longitude)) return null;
     return (lat: pos.latitude, lng: pos.longitude);
   } catch (e) {
     debugPrint('Position : $e');

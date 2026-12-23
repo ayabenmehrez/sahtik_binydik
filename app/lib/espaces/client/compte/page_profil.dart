@@ -2,6 +2,8 @@ import 'package:image_picker/image_picker.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../accueil/donnees_accueil.dart';
+import '../accueil/passeport_sante.dart' show AvatarProgression;
 import '../accueil/style_accueil.dart';
 import '../pharmacies/explorer_style.dart' show lancer;
 import 'dossier/dossier_depot.dart';
@@ -11,7 +13,10 @@ import 'theme_profil.dart';
 
 /// Dernière page du menu : identité du compte et dossier médical personnel.
 class PageProfil extends StatefulWidget {
-  const PageProfil({super.key, this.onModifie, this.depot = const DossierDepot()});
+  const PageProfil({super.key, this.donnees = const DonneesAccueil(), this.onModifie, this.depot = const DossierDepot()});
+
+  /// Données de l'accueil : avancement, rendez-vous et alertes.
+  final DonneesAccueil donnees;
 
   /// Appelé quand le profil ou le dossier change.
   final VoidCallback? onModifie;
@@ -108,11 +113,11 @@ class _PageProfilState extends State<PageProfil> {
   @override
   Widget build(BuildContext context) => LayoutBuilder(builder: (context, c) {
         final large = c.maxWidth >= 940;
-        final dossier = DossierMedical(key: _dossier, depot: widget.depot, onModifie: widget.onModifie);
+        final dossier = DossierMedical(key: _dossier, depot: widget.depot, nom: _nomComplet, onModifie: widget.onModifie);
         final Widget contenu;
         if (large) {
           contenu = Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            SizedBox(width: 320, child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [_identite(), const SizedBox(height: 16), ..._menu()])),
+            SizedBox(width: 320, child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [_identite(vertical: true), const SizedBox(height: 16), ..._menu()])),
             const SizedBox(width: 20),
             Expanded(child: dossier),
           ]);
@@ -163,82 +168,120 @@ class _PageProfilState extends State<PageProfil> {
         );
       });
 
-  Widget _identite() {
-    final prenom = '${_profil?['prenom'] ?? ''}'.trim();
-    final nom = '${_profil?['nom'] ?? ''}'.trim();
+  String get _nomComplet => '${_profil?['prenom'] ?? ''} ${_profil?['nom'] ?? ''}'.trim();
+
+  /// Carte centrée dans la colonne du grand écran, ligne compacte ailleurs.
+  Widget _identite({bool vertical = false}) {
     final telephone = '${_profil?['telephone'] ?? ''}'.trim();
-    final complet = '$prenom $nom'.trim();
+    final sansPhoto = _profil != null && '${_profil?['avatar_url'] ?? ''}'.isEmpty;
+    final progression = widget.donnees.progression;
+    final cote = vertical ? CrossAxisAlignment.center : CrossAxisAlignment.start;
+    final textes = Column(crossAxisAlignment: cote, children: [
+      Text(
+        _nomComplet.isEmpty ? 'Mon compte' : _nomComplet,
+        maxLines: 2,
+        overflow: TextOverflow.ellipsis,
+        textAlign: vertical ? TextAlign.center : null,
+        style: Theme.of(context).textTheme.titleLarge?.copyWith(fontSize: vertical ? 23 : 20, height: 1.15, fontWeight: FontWeight.w800, letterSpacing: -.3, color: Teintes.encre),
+      ),
+      if (telephone.isNotEmpty) ...[
+        const SizedBox(height: 4),
+        Text(telephone, style: const TextStyle(fontSize: 14, color: Teintes.encreDouce)),
+      ],
+      if (!vertical && progression != null) ...[
+        const SizedBox(height: 4),
+        Text('Passeport rempli à $progression %', style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: Teintes.cobalt)),
+      ],
+    ]);
+    if (!vertical) {
+      return Verre(
+        marge: const EdgeInsets.fromLTRB(14, 14, 8, 14),
+        child: Row(children: [
+          _avatar(84),
+          const SizedBox(width: 14),
+          Expanded(child: textes),
+          IconButton(tooltip: 'Modifier mes informations', onPressed: _modifier, icon: const Icon(Icons.edit_outlined, color: Teintes.cobalt)),
+        ]),
+      );
+    }
     return Verre(
-      marge: const EdgeInsets.fromLTRB(16, 16, 8, 16),
-      child: Row(children: [
-        _avatar(prenom, nom),
-        const SizedBox(width: 16),
-        Expanded(
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text(
-              complet.isEmpty ? 'Mon compte' : complet,
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-              style: Theme.of(context).textTheme.titleLarge?.copyWith(fontSize: 20, height: 1.15, fontWeight: FontWeight.w800, letterSpacing: -.3, color: Teintes.encre),
-            ),
-            if (telephone.isNotEmpty) ...[
-              const SizedBox(height: 4),
-              Text(telephone, style: const TextStyle(fontSize: 14, color: Teintes.encreDouce)),
-            ],
-          ]),
-        ),
-        IconButton(tooltip: 'Modifier mes informations', onPressed: () => _ouvrir(const PageModifierProfil()), icon: const Icon(Icons.edit_outlined, color: Teintes.cobalt)),
+      marge: const EdgeInsets.fromLTRB(20, 24, 20, 20),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Center(child: _avatar(124)),
+        const SizedBox(height: 12),
+        textes,
+        const SizedBox(height: 16),
+        OutlinedButton.icon(onPressed: _modifier, icon: const Icon(Icons.edit_outlined, size: 18), label: const Text('Modifier mes informations')),
+        if (sansPhoto) TextButton(onPressed: _changerPhoto, child: const Text('Ajouter une photo')),
       ]),
     );
   }
 
-  List<Widget> _menu() => [
-        GroupeMenu(titre: 'Mon suivi', lignes: [
-          LigneMenu(icone: Icons.event_note_outlined, titre: 'Mes activités', detail: 'Rendez-vous, réservations et soins', onTap: () => _ouvrir(const PageActivites())),
-          LigneMenu(icone: Icons.notifications_active_outlined, titre: 'Alertes de stock', onTap: () => _ouvrir(const PageAlertes())),
-          LigneMenu(icone: Icons.history, titre: 'Historique des visites', onTap: () => _ouvrir(const PageHistorique())),
-          LigneMenu(icone: Icons.groups_outlined, titre: 'Mes soignants et pharmacies', onTap: () => _ouvrir(const PageContacts())),
-        ]),
-        const SizedBox(height: 18),
-        GroupeMenu(lignes: [
-          LigneMenu(icone: Icons.settings_outlined, titre: 'Paramètres', detail: 'Mot de passe, confidentialité, déconnexion', onTap: () => _ouvrir(const PageParametres())),
-          LigneMenu(icone: Icons.call_outlined, titre: 'Urgence : appeler le 190', couleur: Teintes.urgence, onTap: () => lancer(context, 'tel:190')),
-        ]),
-      ];
+  void _modifier() => _ouvrir(const PageModifierProfil());
 
-  Widget _avatar(String prenom, String nom) {
-    final url = (_profil?['avatar_url'] ?? '') as String;
-    final initiales = [prenom, nom].where((t) => t.isNotEmpty).map((t) => t[0].toUpperCase()).join();
-    return Semantics(
-      button: true,
-      label: 'Changer ma photo',
-      child: GestureDetector(
-        onTap: _changerPhoto,
-        child: Stack(children: [
-          CircleAvatar(
-            radius: 36,
-            backgroundColor: Colors.white,
-            child: CircleAvatar(
-              radius: 34,
-              backgroundColor: const Color(0xFFDCE5FF),
-              foregroundImage: url.startsWith('http') ? NetworkImage(url) : null,
-              child: Text(initiales, style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w800, color: bleu)),
-            ),
-          ),
-          Positioned(
-            right: 0,
-            bottom: 0,
-            child: CircleAvatar(
-              radius: 13,
-              backgroundColor: bleuNuit,
-              child: _envoiPhoto
-                  ? const SizedBox(width: 14, height: 14, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
-                  : const Icon(Icons.photo_camera, size: 13, color: Colors.white),
-            ),
-          ),
-        ]),
-      ),
-    );
+  List<Widget> _menu() {
+    final rdv = widget.donnees.rendezVous, alertes = widget.donnees.alertes, visites = widget.donnees.visites;
+    String compte(int n, String un, String plusieurs) => n == 1 ? '1 $un' : '$n $plusieurs';
+    return [
+      GroupeMenu(titre: 'Mon suivi', lignes: [
+        LigneMenu(
+          icone: Icons.event_note_outlined,
+          titre: 'Mes activités',
+          detail: rdv == null || rdv.isEmpty ? 'Rendez-vous, réservations et soins' : 'Prochain rendez-vous ${dateCourte(DateTime.parse('${rdv.first['debut']}'))}',
+          onTap: () => _ouvrir(const PageActivites()),
+        ),
+        LigneMenu(
+          icone: Icons.notifications_active_outlined,
+          titre: 'Alertes de stock',
+          detail: alertes == null || alertes.isEmpty ? 'Être prévenu du retour d’un médicament' : compte(alertes.length, 'alerte active', 'alertes actives'),
+          onTap: () => _ouvrir(const PageAlertes()),
+        ),
+        LigneMenu(
+          icone: Icons.history,
+          titre: 'Historique des visites',
+          detail: visites == null || visites.isEmpty ? 'Consultations et soins terminés' : compte(visites.length, 'visite terminée', 'visites terminées'),
+          onTap: () => _ouvrir(const PageHistorique()),
+        ),
+        LigneMenu(icone: Icons.groups_outlined, titre: 'Mes soignants et pharmacies', detail: 'Les retrouver et les appeler', onTap: () => _ouvrir(const PageContacts())),
+      ]),
+      const SizedBox(height: 18),
+      GroupeMenu(titre: 'Compte', lignes: [
+        LigneMenu(icone: Icons.settings_outlined, titre: 'Paramètres', detail: 'Mot de passe, confidentialité, déconnexion', onTap: () => _ouvrir(const PageParametres())),
+        LigneMenu(icone: Icons.call_outlined, titre: 'Urgence : appeler le 190', couleur: Teintes.urgence, onTap: () => lancer(context, 'tel:190')),
+      ]),
+    ];
   }
 
+  /// Le portrait vient du profil lu ici, l'anneau de l'avancement calculé par l'accueil.
+  Widget _avatar(double taille) => Semantics(
+        button: true,
+        label: 'Changer ma photo',
+        child: GestureDetector(
+          onTap: _changerPhoto,
+          child: MouseRegion(
+            cursor: SystemMouseCursors.click,
+            child: Stack(children: [
+              AvatarProgression(
+                donnees: DonneesAccueil(profil: _profil ?? widget.donnees.profil, fiche: widget.donnees.fiche, dossier: widget.donnees.dossier),
+                taille: taille,
+              ),
+              Positioned(
+                right: 0,
+                top: 0,
+                child: CircleAvatar(
+                  radius: 15,
+                  backgroundColor: Colors.white,
+                  child: CircleAvatar(
+                    radius: 13,
+                    backgroundColor: bleuNuit,
+                    child: _envoiPhoto
+                        ? const SizedBox.square(dimension: 14, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
+                        : const Icon(Icons.photo_camera, size: 13, color: Colors.white),
+                  ),
+                ),
+              ),
+            ]),
+          ),
+        ),
+      );
 }

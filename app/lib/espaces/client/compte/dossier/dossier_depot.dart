@@ -36,7 +36,7 @@ class DossierDepot {
 
   Future<DossierPatient> lire() async {
     final uid = _uid;
-    final (reperes, antecedents, documents, acces, consentement) = await (
+    final (reperes, antecedents, documents, acces, lectures, consentement) = await (
       _lire('Repères', () async {
         final (fiche, dossier) = await (
           _db.from('client').select('date_naissance, sexe, contact_urgence_nom, contact_urgence_telephone').eq('id', uid).single(),
@@ -62,9 +62,20 @@ class DossierDepot {
         final l = await _db.from('autorisation_acces_dossier').select('id, professionnel_id, niveau, expire_le').eq('client_id', uid).isFilter('revoque_le', null);
         return [for (final a in l.map(AccesDossier.depuis)) if (a.expireLe == null || a.expireLe!.isAfter(maintenant)) a];
       }),
+      _lire('Lectures', () async => [
+            for (final l in await _db
+                .from('journal_acces_document')
+                .select('acteur_id, document_id, cree_le')
+                .eq('client_id', uid)
+                .eq('action', 'consultation')
+                .neq('acteur_id', uid)
+                .order('cree_le', ascending: false)
+                .limit(5))
+              LectureDossier.depuis(l),
+          ]),
       _lire('Consentement', () async => (await _db.from('profiles').select('consentement_sante_le').eq('id', uid).single())['consentement_sante_le'] != null),
     ).wait;
-    return DossierPatient(reperes: reperes, antecedents: antecedents, documents: documents, acces: acces, consentement: consentement ?? false);
+    return DossierPatient(reperes: reperes, antecedents: antecedents, documents: documents, acces: acces, lectures: lectures, consentement: consentement ?? false);
   }
 
   Future<void> donnerConsentement() => _db.rpc<dynamic>('donner_consentement_sante');

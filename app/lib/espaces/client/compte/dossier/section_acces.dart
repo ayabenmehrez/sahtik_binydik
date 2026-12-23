@@ -1,14 +1,18 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../accueil/donnees_accueil.dart' show dateCourte;
 import '../../accueil/style_accueil.dart';
 import '../../pharmacies/explorer_modeles.dart' show sansAccents;
 import 'dossier_modeles.dart';
 
 /// Soignants autorisés à lire le dossier. Le patient ouvre et retire chaque accès.
 class SectionAcces extends StatelessWidget {
-  const SectionAcces({super.key, required this.acces, required this.soignants, required this.onAccorder, required this.onRevoquer, required this.onRecharger});
+  const SectionAcces({super.key, required this.acces, required this.soignants, required this.onAccorder, required this.onRevoquer, required this.onRecharger, this.lectures});
 
   final List<AccesDossier> acces;
+
+  /// Dernières lectures par un soignant. null = journal illisible.
+  final List<LectureDossier>? lectures;
 
   /// null tant que l'annuaire n'est pas lu.
   final List<Soignant>? soignants;
@@ -68,6 +72,26 @@ class SectionAcces extends StatelessWidget {
                   label: const Text('Autoriser un soignant'),
                 ),
         ),
+        if (lectures != null) ...[
+          const Divider(height: 33),
+          const Text('Dernières lectures', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: Teintes.encre)),
+          const SizedBox(height: 6),
+          if (lectures!.isEmpty) const Text('Aucun soignant n’a encore lu votre dossier.', style: TextStyle(fontSize: 13.5, color: Teintes.encreDouce)),
+          for (final l in lectures!)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 5),
+              child: Row(children: [
+                Icon(l.document ? Icons.description_outlined : Icons.visibility_outlined, size: 18, color: Teintes.encreDouce),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Text(
+                    '${soignants?.where((s) => s.id == l.acteurId).firstOrNull?.nom ?? 'Un soignant'} a lu ${l.document ? 'un document' : 'le dossier'}, ${dateCourte(l.le)}',
+                    style: const TextStyle(fontSize: 13.5, height: 1.35, color: Teintes.encre),
+                  ),
+                ),
+              ]),
+            ),
+        ],
       ]);
 }
 

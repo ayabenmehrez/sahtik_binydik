@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../accueil/donnees_accueil.dart' show dateCourte;
 import '../../accueil/style_accueil.dart';
+import '../../sante_rendez_vous/depot_sante.dart' show majuscule;
 
 enum GenreActivite { rendezVous, reservation, soin, alerte }
 
@@ -225,7 +226,7 @@ Activite lireSoin(Map<String, dynamic> d, List<dynamic> visites, DateTime mainte
   return Activite(
     genre: GenreActivite.soin,
     source: d,
-    titre: soins.isEmpty ? 'Soin à domicile' : soins.join(', '),
+    titre: soins.isEmpty ? 'Soin à domicile' : majuscule(soins.join(', ')),
     statut: statut,
     ton: ton,
     enCours: s == 'en_attente' || s == 'acceptee',

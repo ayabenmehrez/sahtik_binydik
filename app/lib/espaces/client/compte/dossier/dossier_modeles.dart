@@ -19,6 +19,18 @@ class Reperes {
   final String? sexe, groupe, contactNom, contactTelephone, notes;
   final num? taille, poids;
 
+  /// Repères encore vides, dans l'ordre du formulaire. Les notes restent vraiment facultatives.
+  List<ChampRepere> get manquants => [
+        if (naissance == null) ChampRepere.naissance,
+        if (sexe == null) ChampRepere.sexe,
+        if (groupe == null) ChampRepere.groupe,
+        if (taille == null) ChampRepere.taille,
+        if (poids == null) ChampRepere.poids,
+        if (contactNom == null || contactTelephone == null) ChampRepere.contact,
+      ];
+
+  bool get vide => manquants.length == ChampRepere.values.length && contactNom == null && contactTelephone == null && notes == null;
+
   Map<String, dynamic> get ligneClient => {
         'date_naissance': naissance == null ? null : dateIso(naissance!),
         'sexe': sexe,
@@ -44,6 +56,18 @@ class Reperes {
   int get hashCode => Object.hash(naissance, sexe, groupe, taille, poids, contactNom, contactTelephone, notes);
 }
 
+enum ChampRepere {
+  naissance('Date de naissance'),
+  sexe('Sexe'),
+  groupe('Groupe sanguin'),
+  taille('Taille'),
+  poids('Poids'),
+  contact('Contact d’urgence');
+
+  const ChampRepere(this.titre);
+  final String titre;
+}
+
 const groupesSanguins = ['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-'];
 
 /// Clé en base, titre au pluriel, titre au singulier, exemple de saisie.
@@ -54,6 +78,13 @@ const typesAntecedent = <(String, String, String, String)>[
   ('chirurgie', 'Chirurgies', 'Chirurgie', 'Appendicectomie…'),
   ('familial', 'Antécédents familiaux', 'Antécédent familial', 'Hypertension (père)…'),
 ];
+
+/// Réponses fréquentes proposées à l'ajout, pour éviter les fautes de frappe.
+const suggestionsAntecedent = <String, List<String>>{
+  'allergie': ['Pénicilline', 'Aspirine', 'Ibuprofène', 'Arachide', 'Latex', 'Pollen', 'Acariens'],
+  'maladie_chronique': ['Diabète de type 1', 'Diabète de type 2', 'Hypertension artérielle', 'Asthme', 'Hypothyroïdie', 'Épilepsie'],
+  'familial': ['Diabète', 'Hypertension artérielle', 'Maladie cardiaque', 'Cancer du sein'],
+};
 
 class Antecedent {
   const Antecedent({this.id, required this.type, required this.libelle, this.debut, this.fin, this.notes});
@@ -70,6 +101,9 @@ class Antecedent {
   final String? id, notes;
   final String type, libelle;
   final DateTime? debut, fin;
+
+  /// Faux pour un traitement dont la date de fin est passée.
+  bool enCours(DateTime jour) => fin == null || !fin!.isBefore(DateTime(jour.year, jour.month, jour.day));
 
   Map<String, dynamic> get ligne => {
         'type': type,
@@ -136,13 +170,28 @@ class AccesDossier {
   String get portee => niveau == 'dossier_complet' ? 'Dossier complet et documents' : 'Allergies, traitements et maladies chroniques';
 }
 
+/// Lecture du dossier ou d'un document par un soignant, tirée du journal de la base.
+class LectureDossier {
+  const LectureDossier({required this.acteurId, required this.document, required this.le});
+
+  factory LectureDossier.depuis(Map<String, dynamic> m) =>
+      LectureDossier(acteurId: '${m['acteur_id']}', document: m['document_id'] != null, le: DateTime.parse('${m['cree_le']}'));
+
+  final String acteurId;
+
+  /// true = un document, false = le dossier.
+  final bool document;
+  final DateTime le;
+}
+
 /// Tout le dossier. Une partie null = lecture impossible : on propose de réessayer, jamais un formulaire vide.
 class DossierPatient {
-  const DossierPatient({this.reperes, this.antecedents, this.documents, this.acces, this.consentement = false});
+  const DossierPatient({this.reperes, this.antecedents, this.documents, this.acces, this.lectures, this.consentement = false});
   final Reperes? reperes;
   final List<Antecedent>? antecedents;
   final List<DocumentPatient>? documents;
   final List<AccesDossier>? acces;
+  final List<LectureDossier>? lectures;
   final bool consentement;
 }
 
@@ -154,9 +203,9 @@ String _z(int n, [int l = 2]) => n.toString().padLeft(l, '0');
 String dateIso(DateTime d) => '${_z(d.year, 4)}-${_z(d.month)}-${_z(d.day)}';
 String dateSaisie(DateTime d) => '${_z(d.day)}/${_z(d.month)}/${_z(d.year, 4)}';
 
-/// « 7/3/1990 » ou « 07-03-1990 ». null si la date n'existe pas (31/02…).
+/// « 7/3/1990 », « 07-03-1990 » ou « 07031990 ». null si la date n'existe pas (31/02…).
 DateTime? lireDate(String s) {
-  final m = RegExp(r'^\s*(\d{1,2})[/\-. ](\d{1,2})[/\-. ](\d{4})\s*$').firstMatch(s);
+  final m = RegExp(r'^\s*(\d{1,2})[/\-. ](\d{1,2})[/\-. ](\d{4})\s*$').firstMatch(s) ?? RegExp(r'^\s*(\d{2})(\d{2})(\d{4})\s*$').firstMatch(s);
   if (m == null) return null;
   final j = int.parse(m[1]!), mo = int.parse(m[2]!), a = int.parse(m[3]!);
   final d = DateTime(a, mo, j);

@@ -144,6 +144,26 @@ class _PriseRdvState extends State<PriseRdv> {
     });
   }
 
+  final _bouton = GlobalKey();
+
+  void _choisirHeure(DateTime h) {
+    setState(() {
+      _heure = h;
+      _erreur = null;
+    });
+    // Sur téléphone le bouton est sous la liste des heures : on l'amène à l'écran
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final c = _bouton.currentContext;
+      if (c == null || !c.mounted) return;
+      Scrollable.ensureVisible(
+        c,
+        alignmentPolicy: ScrollPositionAlignmentPolicy.keepVisibleAtEnd,
+        duration: MediaQuery.disableAnimationsOf(c) ? Duration.zero : const Duration(milliseconds: 300),
+        curve: Curves.easeInOutCubic,
+      );
+    });
+  }
+
   Future<void> _envoyer() async {
     final h = _heure;
     if (h == null || _envoi) return;
@@ -263,10 +283,7 @@ class _PriseRdvState extends State<PriseRdv> {
                   Wrap(spacing: 8, runSpacing: 8, children: [
                     for (final h in libres)
                       if ((aTunis(h).hour < 12) == matin)
-                        PastilleChoix(texte: heureTunis(h), actif: h == _heure, largeur: 74, onTap: _envoi ? null : () => setState(() {
-                              _heure = h;
-                              _erreur = null;
-                            })),
+                        PastilleChoix(texte: heureTunis(h), actif: h == _heure, largeur: 74, onTap: _envoi ? null : () => _choisirHeure(h)),
                   ]),
                 ],
           ],
@@ -274,6 +291,7 @@ class _PriseRdvState extends State<PriseRdv> {
           if (!_aucun) ...[
             const SizedBox(height: 18),
             FilledButton(
+              key: _bouton,
               onPressed: _heure == null || _envoi ? null : _envoyer,
               style: FilledButton.styleFrom(minimumSize: const Size(0, 52)),
               child: Text(_envoi ? 'Envoi…' : (_heure == null ? 'Choisissez une heure' : 'Demander le ${jourLong(aTunis(_heure!)).toLowerCase()} à ${heureTunis(_heure!)}'), textAlign: TextAlign.center),
