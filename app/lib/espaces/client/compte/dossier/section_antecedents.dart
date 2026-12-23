@@ -20,7 +20,7 @@ class SectionAntecedents extends StatelessWidget {
     'familial': Icons.family_restroom_outlined,
   };
 
-  void _editer(BuildContext context, String type, [Antecedent? a]) => showDialog<void>(
+  void _editer(BuildContext context, String type, [Antecedent? a]) => dialogueClient<void>(
         context: context,
         builder: (_) => _Fiche(existants: [for (final x in antecedents) if (x.type == type && x.id != a?.id) x.libelle], type: type, antecedent: a, onEnregistrer: onEnregistrer, onSupprimer: onSupprimer),
       );

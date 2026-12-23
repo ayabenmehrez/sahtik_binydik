@@ -17,9 +17,9 @@ const String authAssetHero = 'assets/images/login_hero.png';
 /// Champ arrondi identique à la page de connexion.
 InputDecoration champAuth(String hint, IconData icone, {Widget? suffixe}) {
   OutlineInputBorder bordure(Color c) => OutlineInputBorder(
-        borderRadius: BorderRadius.circular(30),
-        borderSide: BorderSide(color: c, width: 1.2),
-      );
+    borderRadius: BorderRadius.circular(30),
+    borderSide: BorderSide(color: c, width: 1.2),
+  );
   return InputDecoration(
     hintText: hint,
     hintStyle: const TextStyle(color: Color(0xFF7B8CA8), fontSize: 16),
@@ -62,49 +62,67 @@ class CadreAuth extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      body: FondAuth(
-        child: SafeArea(
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.fromLTRB(18, 8, 18, 20),
-            child: Center(
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 480),
-                child: Column(
-                  children: [
-                    _EnteteAuth(
-                        ligne1: ligne1, ligne2: ligne2, description: description),
-                    const SizedBox(height: 10),
-                    Container(
-                      width: double.infinity,
-                      padding: const EdgeInsets.fromLTRB(14, 14, 14, 18),
-                      decoration: BoxDecoration(
-                        color: const Color(0xE6FFFFFF),
-                        borderRadius: BorderRadius.circular(34),
-                        border:
-                            Border.all(color: const Color(0xFFFFFFFF), width: 1.5),
-                        boxShadow: const [
-                          BoxShadow(
+    // Le thème général est vert ; l'espace client est bleu (curseur, sélection, cases)
+    final theme = Theme.of(context);
+    return Theme(
+      data: theme.copyWith(
+        colorScheme: theme.colorScheme.copyWith(primary: authBleu),
+        textSelectionTheme: const TextSelectionThemeData(
+          cursorColor: authBleu,
+          selectionHandleColor: authBleu,
+          selectionColor: Color(0x330B3A8C),
+        ),
+      ),
+      child: Scaffold(
+        body: FondAuth(
+          child: SafeArea(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.fromLTRB(18, 8, 18, 20),
+              child: Center(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 480),
+                  child: Column(
+                    children: [
+                      _EnteteAuth(
+                        ligne1: ligne1,
+                        ligne2: ligne2,
+                        description: description,
+                      ),
+                      const SizedBox(height: 10),
+                      Container(
+                        width: double.infinity,
+                        padding: const EdgeInsets.fromLTRB(14, 14, 14, 18),
+                        decoration: BoxDecoration(
+                          color: const Color(0xE6FFFFFF),
+                          borderRadius: BorderRadius.circular(34),
+                          border: Border.all(
+                            color: const Color(0xFFFFFFFF),
+                            width: 1.5,
+                          ),
+                          boxShadow: const [
+                            BoxShadow(
                               color: Color(0x1F0B3A8C),
                               blurRadius: 28,
-                              offset: Offset(0, 10))
-                        ],
-                      ),
-                      child: Column(
-                        children: [
-                          if (connexionActif != null) ...[
-                            OngletsAuth(
-                              connexionActif: connexionActif!,
-                              onConnexion: onConnexion ?? () {},
-                              onInscription: onInscription ?? () {},
+                              offset: Offset(0, 10),
                             ),
-                            const SizedBox(height: 18),
                           ],
-                          enfant,
-                        ],
+                        ),
+                        child: Column(
+                          children: [
+                            if (connexionActif != null) ...[
+                              OngletsAuth(
+                                connexionActif: connexionActif!,
+                                onConnexion: onConnexion ?? () {},
+                                onInscription: onInscription ?? () {},
+                              ),
+                              const SizedBox(height: 18),
+                            ],
+                            enfant,
+                          ],
+                        ),
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
               ),
             ),
@@ -119,31 +137,47 @@ class _EnteteAuth extends StatelessWidget {
   final String ligne1;
   final String ligne2;
   final String description;
-  const _EnteteAuth(
-      {required this.ligne1, required this.ligne2, required this.description});
+  const _EnteteAuth({
+    required this.ligne1,
+    required this.ligne2,
+    required this.description,
+  });
 
   @override
   Widget build(BuildContext context) {
     return SizedBox(
-      height: 300,
+      width: double.infinity,
       child: Stack(
         clipBehavior: Clip.none,
         children: [
           const Positioned(
-              right: -18, top: 120, width: 270, height: 152, child: PhotoMainsAuth()),
+            right: -18,
+            top: 120,
+            width: 270,
+            height: 152,
+            child: PhotoMainsAuth(),
+          ),
           const Positioned(right: 120, top: 40, child: CoeurPulseAuth()),
-          Positioned.fill(
+          // La hauteur suit le texte quand le téléphone l'agrandit
+          ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 300),
             child: Column(
+              mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Row(
                   children: [
-                    IconButton(
-                      padding: EdgeInsets.zero,
-                      constraints: const BoxConstraints(),
-                      onPressed: () => Navigator.of(context).maybePop(),
-                      icon: const Icon(Icons.arrow_back, color: authBleuFonce),
-                    ),
+                    if (Navigator.of(context).canPop())
+                      IconButton(
+                        tooltip: 'Retour',
+                        alignment: Alignment.centerLeft,
+                        padding: EdgeInsets.zero,
+                        onPressed: () => Navigator.of(context).maybePop(),
+                        icon: const Icon(
+                          Icons.arrow_back,
+                          color: authBleuFonce,
+                        ),
+                      ),
                   ],
                 ),
                 const SizedBox(height: 6),
@@ -155,60 +189,83 @@ class _EnteteAuth extends StatelessWidget {
                       child: Image.asset(
                         authAssetLogo,
                         fit: BoxFit.contain,
-                        errorBuilder: (_, __, ___) => const Icon(Icons.favorite,
-                            size: 54, color: authBleuVif),
+                        errorBuilder: (_, __, ___) => const Icon(
+                          Icons.favorite,
+                          size: 54,
+                          color: authBleuVif,
+                        ),
                       ),
                     ),
                     const SizedBox(width: 10),
-                    const Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text('Sa7tik',
+                    const Flexible(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'Sa7tik',
                             style: TextStyle(
-                                fontSize: 28,
-                                height: 1.0,
-                                fontWeight: FontWeight.w800,
-                                color: authBleuFonce)),
-                        Text('binydik',
+                              fontSize: 28,
+                              height: 1.0,
+                              fontWeight: FontWeight.w800,
+                              color: authBleuFonce,
+                            ),
+                          ),
+                          Text(
+                            'binydik',
                             style: TextStyle(
-                                fontSize: 28,
-                                height: 1.05,
-                                fontWeight: FontWeight.w800,
-                                color: authBleuFonce)),
-                      ],
+                              fontSize: 28,
+                              height: 1.05,
+                              fontWeight: FontWeight.w800,
+                              color: authBleuFonce,
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
                   ],
                 ),
                 const SizedBox(height: 2),
                 const Padding(
                   padding: EdgeInsets.only(left: 4),
-                  child: Text('Votre santé, notre priorité',
-                      style: TextStyle(
-                          fontStyle: FontStyle.italic,
-                          fontSize: 13,
-                          color: authBleuFonce)),
+                  child: Text(
+                    'Votre santé, notre priorité',
+                    style: TextStyle(
+                      fontStyle: FontStyle.italic,
+                      fontSize: 13,
+                      color: authBleuFonce,
+                    ),
+                  ),
                 ),
                 const SizedBox(height: 22),
-                Text(ligne1,
-                    style: const TextStyle(
-                        fontSize: 34,
-                        height: 1.0,
-                        fontWeight: FontWeight.w800,
-                        color: authBleuFonce)),
+                Text(
+                  ligne1,
+                  style: const TextStyle(
+                    fontSize: 34,
+                    height: 1.0,
+                    fontWeight: FontWeight.w800,
+                    color: authBleuFonce,
+                  ),
+                ),
                 const SizedBox(height: 2),
-                Text(ligne2,
-                    style: const TextStyle(
-                        fontSize: 30,
-                        height: 1.1,
-                        fontStyle: FontStyle.italic,
-                        fontWeight: FontWeight.w500,
-                        color: authBleuVif)),
+                Text(
+                  ligne2,
+                  style: const TextStyle(
+                    fontSize: 30,
+                    height: 1.1,
+                    fontStyle: FontStyle.italic,
+                    fontWeight: FontWeight.w500,
+                    color: authBleuVif,
+                  ),
+                ),
                 const SizedBox(height: 8),
-                Text(description,
-                    style: const TextStyle(
-                        fontStyle: FontStyle.italic,
-                        fontSize: 14,
-                        color: authBleuFonce)),
+                Text(
+                  description,
+                  style: const TextStyle(
+                    fontStyle: FontStyle.italic,
+                    fontSize: 14,
+                    color: authBleuFonce,
+                  ),
+                ),
               ],
             ),
           ),
@@ -223,30 +280,37 @@ class OngletsAuth extends StatelessWidget {
   final bool connexionActif;
   final VoidCallback onConnexion;
   final VoidCallback onInscription;
-  const OngletsAuth(
-      {super.key,
-      required this.connexionActif,
-      required this.onConnexion,
-      required this.onInscription});
+  const OngletsAuth({
+    super.key,
+    required this.connexionActif,
+    required this.onConnexion,
+    required this.onInscription,
+  });
 
-  Widget _onglet(
-      {required bool actif,
-      required bool aGauche,
-      required IconData icone,
-      required String texte,
-      required VoidCallback onTap}) {
+  Widget _onglet({
+    required bool actif,
+    required bool aGauche,
+    required IconData icone,
+    required String texte,
+    required VoidCallback onTap,
+  }) {
     final contenu = Row(
       mainAxisAlignment: MainAxisAlignment.center,
       children: [
         Icon(icone, color: actif ? Colors.white : authBleuFonce, size: 26),
         const SizedBox(width: 8),
         Flexible(
-          child: Text(texte,
-              overflow: TextOverflow.ellipsis,
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Text(
+              texte,
               style: TextStyle(
-                  color: actif ? Colors.white : authBleuFonce,
-                  fontSize: actif ? 18 : 16,
-                  fontWeight: actif ? FontWeight.w600 : FontWeight.w500)),
+                color: actif ? Colors.white : authBleuFonce,
+                fontSize: actif ? 18 : 16,
+                fontWeight: actif ? FontWeight.w600 : FontWeight.w500,
+              ),
+            ),
+          ),
         ),
       ],
     );
@@ -256,15 +320,22 @@ class OngletsAuth extends StatelessWidget {
         borderRadius: BorderRadius.circular(31),
         onTap: actif ? null : onTap,
         child: Container(
+          height: 62,
+          padding: const EdgeInsets.symmetric(horizontal: 12),
           decoration: actif
               ? BoxDecoration(
                   borderRadius: aGauche
                       ? const BorderRadius.horizontal(
-                          left: Radius.circular(31), right: Radius.circular(40))
+                          left: Radius.circular(31),
+                          right: Radius.circular(40),
+                        )
                       : const BorderRadius.horizontal(
-                          left: Radius.circular(40), right: Radius.circular(31)),
+                          left: Radius.circular(40),
+                          right: Radius.circular(31),
+                        ),
                   gradient: const LinearGradient(
-                      colors: [authBleuFonce, Color(0xFF1450B8)]),
+                    colors: [authBleuFonce, Color(0xFF1450B8)],
+                  ),
                 )
               : null,
           child: contenu,
@@ -284,17 +355,19 @@ class OngletsAuth extends StatelessWidget {
       child: Row(
         children: [
           _onglet(
-              actif: connexionActif,
-              aGauche: true,
-              icone: Icons.person,
-              texte: 'Connexion',
-              onTap: onConnexion),
+            actif: connexionActif,
+            aGauche: true,
+            icone: Icons.person,
+            texte: 'Connexion',
+            onTap: onConnexion,
+          ),
           _onglet(
-              actif: !connexionActif,
-              aGauche: false,
-              icone: Icons.person_add_alt_1,
-              texte: 'Créer un compte',
-              onTap: onInscription),
+            actif: !connexionActif,
+            aGauche: false,
+            icone: Icons.person_add_alt_1,
+            texte: 'Créer un compte',
+            onTap: onInscription,
+          ),
         ],
       ),
     );
@@ -306,11 +379,12 @@ class BoutonPrincipal extends StatelessWidget {
   final String texte;
   final bool chargement;
   final VoidCallback onPressed;
-  const BoutonPrincipal(
-      {super.key,
-      required this.texte,
-      required this.chargement,
-      required this.onPressed});
+  const BoutonPrincipal({
+    super.key,
+    required this.texte,
+    required this.chargement,
+    required this.onPressed,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -320,11 +394,15 @@ class BoutonPrincipal extends StatelessWidget {
       child: DecoratedBox(
         decoration: BoxDecoration(
           borderRadius: BorderRadius.circular(31),
-          gradient:
-              const LinearGradient(colors: [authBleuFonce, Color(0xFF1450B8)]),
+          gradient: const LinearGradient(
+            colors: [authBleuFonce, Color(0xFF1450B8)],
+          ),
           boxShadow: const [
             BoxShadow(
-                color: Color(0x550B3A8C), blurRadius: 14, offset: Offset(0, 6))
+              color: Color(0x550B3A8C),
+              blurRadius: 14,
+              offset: Offset(0, 6),
+            ),
           ],
         ),
         child: ElevatedButton(
@@ -334,32 +412,46 @@ class BoutonPrincipal extends StatelessWidget {
             disabledBackgroundColor: Colors.transparent,
             shadowColor: Colors.transparent,
             foregroundColor: Colors.white,
-            shape:
-                RoundedRectangleBorder(borderRadius: BorderRadius.circular(31)),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(31),
+            ),
           ),
           child: chargement
               ? const SizedBox(
                   width: 26,
                   height: 26,
                   child: CircularProgressIndicator(
-                      strokeWidth: 3, color: Colors.white))
+                    strokeWidth: 3,
+                    color: Colors.white,
+                  ),
+                )
               : Row(
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
                     Flexible(
-                      child: Text(texte,
-                          overflow: TextOverflow.ellipsis,
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Text(
+                          texte,
                           style: const TextStyle(
-                              fontSize: 20, fontWeight: FontWeight.w600)),
+                            fontSize: 20,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ),
                     ),
                     const SizedBox(width: 14),
                     Container(
                       width: 40,
                       height: 40,
                       decoration: const BoxDecoration(
-                          color: Colors.white, shape: BoxShape.circle),
-                      child:
-                          const Icon(Icons.arrow_forward, color: authBleuFonce),
+                        color: Colors.white,
+                        shape: BoxShape.circle,
+                      ),
+                      child: const Icon(
+                        Icons.arrow_forward,
+                        color: authBleuFonce,
+                      ),
                     ),
                   ],
                 ),
@@ -374,7 +466,6 @@ void afficherMessage(BuildContext context, String message) {
     ..hideCurrentSnackBar()
     ..showSnackBar(SnackBar(content: Text(message)));
 }
-
 
 /// Photo des mains (assets/images/login_hero.png), fondue sur les bords.
 class PhotoMainsAuth extends StatelessWidget {
@@ -415,14 +506,18 @@ class CoeurPulseAuth extends StatelessWidget {
     return const Stack(
       alignment: Alignment.center,
       children: [
-        Icon(Icons.favorite_border,
-            size: 78,
-            color: Colors.white,
-            shadows: [Shadow(color: Color(0xFF5AA9FF), blurRadius: 18)]),
-        Icon(Icons.show_chart,
-            size: 40,
-            color: Colors.white,
-            shadows: [Shadow(color: Color(0xFF5AA9FF), blurRadius: 12)]),
+        Icon(
+          Icons.favorite_border,
+          size: 78,
+          color: Colors.white,
+          shadows: [Shadow(color: Color(0xFF5AA9FF), blurRadius: 18)],
+        ),
+        Icon(
+          Icons.show_chart,
+          size: 40,
+          color: Colors.white,
+          shadows: [Shadow(color: Color(0xFF5AA9FF), blurRadius: 12)],
+        ),
       ],
     );
   }
@@ -524,15 +619,19 @@ class _FondPainter extends CustomPainter {
     final croix = Paint()..color = const Color(0x552F7BD6);
     final cx = w * 0.07, cy = h * 0.93, a = w * 0.028, b = w * 0.075;
     c.drawRRect(
-        RRect.fromRectAndRadius(
-            Rect.fromCenter(center: Offset(cx, cy), width: b, height: a * 2),
-            const Radius.circular(6)),
-        croix);
+      RRect.fromRectAndRadius(
+        Rect.fromCenter(center: Offset(cx, cy), width: b, height: a * 2),
+        const Radius.circular(6),
+      ),
+      croix,
+    );
     c.drawRRect(
-        RRect.fromRectAndRadius(
-            Rect.fromCenter(center: Offset(cx, cy), width: a * 2, height: b),
-            const Radius.circular(6)),
-        croix);
+      RRect.fromRectAndRadius(
+        Rect.fromCenter(center: Offset(cx, cy), width: a * 2, height: b),
+        const Radius.circular(6),
+      ),
+      croix,
+    );
   }
 
   @override

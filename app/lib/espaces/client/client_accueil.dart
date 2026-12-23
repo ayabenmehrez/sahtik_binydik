@@ -1,7 +1,11 @@
+import 'dart:async';
+
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pointer_interceptor/pointer_interceptor.dart';
 
+import '../../core/notifications/proposition_push.dart';
+import '../../core/notifications/push_service.dart';
 import 'accueil/barre_navigation.dart';
 import 'accueil/cartes_infos.dart';
 import 'accueil/donnees_accueil.dart';
@@ -11,6 +15,7 @@ import 'accueil/mascotte.dart';
 import 'accueil/passeport_sante.dart';
 import 'accueil/poignee.dart';
 import 'accueil/style_accueil.dart';
+import 'authentification/page_code_email.dart' show recuperationEnCours;
 import 'compte/page_profil.dart';
 import 'compte/pages_profil.dart';
 import 'pharmacies/medicaments/depot_medicaments.dart';
@@ -56,10 +61,64 @@ class _ClientAccueilState extends State<ClientAccueil> {
     _etat.addListener(_surChangement);
     _etat.restaurer();
     _charger();
+    _arreterEcoute = widget.service.ecouterNotifications(_nouvelleNotification);
+    _recuperation = widget.service.motDePasseAChoisir.listen((oui) {
+      if (oui && !recuperationEnCours && mounted) choisirMotDePasse(context);
+    }, onError: (Object e) => debugPrint('Session : $e'));
+    // Au retour dans l'application, l'écoute a pu être coupée : on relit tout
+    _reprise = AppLifecycleListener(onResume: _charger);
+    _push.addListener(_ouvrirPush);
+    WidgetsBinding.instance.addPostFrameCallback((_) => _demarrerPush());
+  }
+
+  late final void Function() _arreterEcoute;
+  late final StreamSubscription<bool> _recuperation;
+  late final AppLifecycleListener _reprise;
+
+  final _push = ServicePush.instance;
+
+  /// Contexte placé sous le thème bleu, pour les fenêtres ouvertes d'ici.
+  final _sousTheme = GlobalKey();
+
+  /// Sans effet tant que Firebase n'est pas configuré.
+  Future<void> _demarrerPush() async {
+    _ouvrirPush();
+    final proposer = await _push.demarrer();
+    if (!proposer || !mounted || recuperationEnCours || !(ModalRoute.isCurrentOf(context) ?? true)) return;
+    await proposerPush(_sousTheme.currentContext ?? context);
+  }
+
+  /// Notification push touchée, application fermée ou en arrière-plan : on ouvre la page concernée.
+  void _ouvrirPush() {
+    final o = _push.ouverture;
+    if (o == null || !mounted) return;
+    _push.ouvertureTraitee();
+    final page = pageNotification(o.type);
+    page == null ? _notifications() : _ouvrir(page);
+  }
+
+  /// Une notification arrive pendant que l'application est ouverte : compteur à jour et message court.
+  void _nouvelleNotification(String type) {
+    if (!mounted) return;
+    _charger();
+    final page = pageNotification(type);
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(
+        behavior: SnackBarBehavior.floating,
+        duration: const Duration(seconds: 7),
+        persist: false,
+        content: Text(texteNotification(type)),
+        action: page == null ? null : SnackBarAction(label: 'Voir', onPressed: () => mounted ? _ouvrir(page) : null),
+      ));
   }
 
   @override
   void dispose() {
+    _arreterEcoute();
+    _recuperation.cancel();
+    _reprise.dispose();
+    _push.removeListener(_ouvrirPush);
     _etat
       ..removeListener(_surChangement)
       ..dispose();
@@ -137,6 +196,7 @@ class _ClientAccueilState extends State<ClientAccueil> {
     return Theme(
       data: themeClient(theme, largeur: MediaQuery.sizeOf(context).width),
       child: PopScope(
+        key: _sousTheme,
         canPop: vue == VueClient.accueil,
         onPopInvokedWithResult: (parti, _) {
           if (!parti) _etat.aller(VueClient.accueil);

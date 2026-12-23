@@ -30,6 +30,8 @@ const libellesNotification = {
   'soin_expiree': 'Votre demande de soin a expiré sans réponse.',
 };
 
+String texteNotification(String type) => libellesNotification[type] ?? 'Nouvelle activité sur votre compte.';
+
 /// Page qui montre l'activité dont parle la notification.
 Widget? pageNotification(String type) => switch (type.split('_').first) {
       'rdv' => const PageActivites(),
@@ -46,7 +48,7 @@ Future<void> ouvrirNotifications(BuildContext context) => showModalBottomSheet<v
       isScrollControlled: true,
       backgroundColor: Colors.white,
       constraints: const BoxConstraints(maxWidth: 560),
-      builder: (_) => const FractionallySizedBox(heightFactor: .7, child: _Feuille()),
+      builder: (c) => Theme(data: themeClient(Theme.of(c)), child: const FractionallySizedBox(heightFactor: .7, child: _Feuille())),
     );
 
 class _Feuille extends StatefulWidget {
@@ -69,12 +71,55 @@ class _FeuilleState extends State<_Feuille> {
     return l;
   }
 
+  bool _suppression = false;
+
+  /// [id] null : toutes.
+  Future<void> _supprimer([Object? id]) async {
+    if (_suppression) return;
+    if (id == null) {
+      final oui = await dialogueClient<bool>(
+        context: context,
+        builder: (c) => AlertDialog(
+          title: const Text('Effacer toutes les notifications ?'),
+          content: const Text('Vos rendez-vous, réservations et soins ne changent pas.'),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Garder')),
+            FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('Effacer')),
+          ],
+        ),
+      );
+      if (oui != true || !mounted) return;
+    }
+    setState(() {
+      _suppression = true;
+      _echec = false;
+    });
+    try {
+      await Supabase.instance.client.rpc<dynamic>('supprimer_notifications', params: {'p_ids': id == null ? null : [id]});
+      final l = await _charger();
+      if (mounted) setState(() => _liste = Future.value(l));
+    } catch (e) {
+      debugPrint('Notifications : $e');
+      if (mounted) setState(() => _echec = true);
+    }
+    if (mounted) setState(() => _suppression = false);
+  }
+
+  bool _echec = false;
+
   @override
   Widget build(BuildContext context) => Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         Padding(
-          padding: const EdgeInsets.fromLTRB(24, 0, 24, 12),
-          child: Text('Notifications', style: Theme.of(context).textTheme.headlineSmall?.copyWith(color: Teintes.encre)),
+          padding: const EdgeInsets.fromLTRB(24, 0, 12, 12),
+          child: Row(children: [
+            Expanded(child: Text('Notifications', style: Theme.of(context).textTheme.headlineSmall?.copyWith(color: Teintes.encre))),
+            FutureBuilder<List<Map<String, dynamic>>>(
+              future: _liste,
+              builder: (_, s) => (s.data ?? const []).isEmpty ? const SizedBox.shrink() : TextButton(onPressed: _suppression ? null : _supprimer, child: const Text('Tout effacer')),
+            ),
+          ]),
         ),
+        if (_echec) const Padding(padding: EdgeInsets.fromLTRB(24, 0, 24, 10), child: Text('Suppression impossible. Réessayez.', style: TextStyle(color: Teintes.urgence))),
         Expanded(
           child: FutureBuilder<List<Map<String, dynamic>>>(
             future: _liste,
@@ -103,9 +148,10 @@ class _FeuilleState extends State<_Feuille> {
                             nav.pop();
                             nav.push(MaterialPageRoute<void>(builder: (_) => page));
                           },
-                    trailing: page == null ? null : const Icon(Icons.chevron_right, size: 20, color: Teintes.encreDouce),
+                    contentPadding: const EdgeInsets.only(left: 16, right: 4),
+                    trailing: IconButton(tooltip: 'Supprimer', onPressed: _suppression ? null : () => _supprimer(n['id']), icon: const Icon(Icons.close, size: 19, color: Teintes.encreDouce)),
                     leading: Icon(nouvelle ? Icons.circle : Icons.circle_outlined, size: 10, color: nouvelle ? Teintes.cobalt : Teintes.filet, semanticLabel: nouvelle ? 'Nouvelle' : null),
-                    title: Text(libellesNotification[n['type']] ?? 'Nouvelle activité sur votre compte.', style: TextStyle(fontSize: 14.5, fontWeight: nouvelle ? FontWeight.w700 : FontWeight.w500, color: Teintes.encre)),
+                    title: Text(texteNotification('${n['type']}'), style: TextStyle(fontSize: 14.5, fontWeight: nouvelle ? FontWeight.w700 : FontWeight.w500, color: Teintes.encre)),
                     subtitle: Text(dateCourte(DateTime.parse('${n['cree_le']}')), style: const TextStyle(fontSize: 12.5, color: Teintes.encreDouce)),
                   );
                 },

@@ -147,7 +147,7 @@ class _PageScannerState extends State<PageScanner> {
   Future<bool> _accord() async {
     if (await _agent.consentementDonne()) return true;
     if (!mounted) return false;
-    final oui = await showDialog<bool>(
+    final oui = await dialogueClient<bool>(
       context: context,
       builder: (c) => Theme(data: themeClient(Theme.of(c)), child: AlertDialog(
         title: const Text('Envoyer l’ordonnance ?'),

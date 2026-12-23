@@ -4,6 +4,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../authentification/composants_auth.dart' show authBleu, authBleuFonce, authBleuVif;
 import '../pharmacies/explorer_modeles.dart' show gouvernorats;
 import '../accueil/mascotte.dart';
+import '../accueil/style_accueil.dart' show dialogueClient;
 import 'agent_service.dart';
 import 'page_scanner.dart';
 import 'scan_ordonnance_service.dart';
@@ -233,7 +234,7 @@ class PageSanteIaState extends State<PageSanteIa> {
   Future<bool> _verifierConsentement() async {
     if (await _service.consentementDonne()) return true;
     if (!mounted) return false;
-    final accepte = await showDialog<bool>(
+    final accepte = await dialogueClient<bool>(
       context: context,
       barrierDismissible: false,
       builder: (ctx) => AlertDialog(
@@ -307,7 +308,7 @@ class PageSanteIaState extends State<PageSanteIa> {
   }
 
   Future<bool> _choisirVille() async {
-    final nom = await showDialog<String>(
+    final nom = await dialogueClient<String>(
       context: context,
       builder: (ctx) => SimpleDialog(
         title: const Text('Autour de quelle ville ?'),
@@ -358,7 +359,7 @@ class PageSanteIaState extends State<PageSanteIa> {
   }
 
   Future<void> _creerAlerte(String medicamentId, String nom) async {
-    final ok = await showDialog<bool>(
+    final ok = await dialogueClient<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
         title: const Text('Créer une alerte ?'),

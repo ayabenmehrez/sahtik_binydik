@@ -2,6 +2,8 @@ import 'package:material_ui/material_ui.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'composants_auth.dart';
+import 'page_code_email.dart';
+import 'page_connexion_client.dart';
 
 class PageInscriptionClient extends StatefulWidget {
   const PageInscriptionClient({super.key});
@@ -21,6 +23,7 @@ class _PageInscriptionClientState extends State<PageInscriptionClient> {
 
   bool _cache = true;
   bool _chargement = false;
+  bool _accord = false, _accordManquant = false;
 
   @override
   void dispose() {
@@ -40,11 +43,12 @@ class _PageInscriptionClientState extends State<PageInscriptionClient> {
   }
 
   Future<void> _inscrire() async {
-    if (!_formKey.currentState!.validate()) return;
+    final valide = _formKey.currentState!.validate();
+    setState(() => _accordManquant = !_accord);
+    if (!valide || !_accord || _chargement) return;
     setState(() => _chargement = true);
     try {
-      // Clés de métadonnées reprises de l'ancien connexion.dart (guide 9.2).
-      // À valider avec la fonction du trigger de création de profil.
+      // Clés lues par la fonction creer_profil_inscription.
       final res = await Supabase.instance.client.auth.signUp(
         email: _emailCtrl.text.trim(),
         password: _mdpCtrl.text,
@@ -53,14 +57,17 @@ class _PageInscriptionClientState extends State<PageInscriptionClient> {
           'nom': _nomCtrl.text.trim(),
           'telephone': _telephoneInternational(_telCtrl.text),
           'langue': 'fr',
+          'consentement_sante': 'true',
         },
       );
       if (!mounted) return;
       if (res.session == null) {
-        // Confirmation par email activée : pas de session tout de suite.
-        afficherMessage(context,
-            'Compte créé. Vérifiez votre email pour confirmer votre inscription.');
-        Navigator.of(context).maybePop();
+        // Supabase répond sans identité quand l'e-mail a déjà un compte confirmé
+        if (res.user?.identities?.isEmpty ?? false) {
+          afficherMessage(context, 'Un compte existe déjà avec cet email. Connectez-vous.');
+          return;
+        }
+        Navigator.of(context).pushReplacement(MaterialPageRoute<void>(builder: (_) => PageCodeEmail(email: _emailCtrl.text.trim())));
       } else {
         // Session ouverte : on retire les pages empilées pour laisser
         // apparaître l'espace affiché par la porte des rôles.
@@ -75,7 +82,9 @@ class _PageInscriptionClientState extends State<PageInscriptionClient> {
               ? 'Un compte existe déjà avec cet email.'
               : m.contains('password')
                   ? 'Mot de passe trop faible.'
-                  : 'Inscription impossible : ${e.message}');
+                  : m.contains('rate')
+                      ? 'Trop de demandes. Réessayez dans quelques minutes.'
+                      : 'Inscription impossible. Vérifiez vos informations.');
     } catch (_) {
       if (mounted) {
         afficherMessage(context, 'Inscription impossible. Vérifiez votre réseau.');
@@ -96,7 +105,7 @@ class _PageInscriptionClientState extends State<PageInscriptionClient> {
       description:
           'Rejoignez la plateforme pour gérer\nvotre santé en toute simplicité.',
       connexionActif: false,
-      onConnexion: () => Navigator.of(context).maybePop(),
+      onConnexion: () => Navigator.of(context).pushReplacement(MaterialPageRoute<void>(builder: (_) => const PageConnexionClient())),
       enfant: Form(
         key: _formKey,
         child: Column(
@@ -149,7 +158,7 @@ class _PageInscriptionClientState extends State<PageInscriptionClient> {
               obscureText: _cache,
               textInputAction: TextInputAction.next,
               decoration: champAuth(
-                'Mot de passe (8 caractères min.)',
+                'Mot de passe',
                 Icons.lock_outline,
                 suffixe: IconButton(
                   icon: Icon(
@@ -159,7 +168,7 @@ class _PageInscriptionClientState extends State<PageInscriptionClient> {
                       color: authBleu),
                   onPressed: () => setState(() => _cache = !_cache),
                 ),
-              ),
+              ).copyWith(helperText: 'Au moins 8 caractères'),
               validator: (v) => (v == null || v.length < 8)
                   ? 'Au moins 8 caractères'
                   : null,
@@ -174,7 +183,26 @@ class _PageInscriptionClientState extends State<PageInscriptionClient> {
               validator: (v) =>
                   v != _mdpCtrl.text ? 'Les mots de passe diffèrent' : null,
             ),
-            const SizedBox(height: 22),
+            const SizedBox(height: 10),
+            Material(
+              type: MaterialType.transparency,
+              child: CheckboxListTile(
+                value: _accord,
+                onChanged: (v) => setState(() {
+                  _accord = v ?? false;
+                  _accordManquant = false;
+                }),
+                controlAffinity: ListTileControlAffinity.leading,
+                contentPadding: EdgeInsets.zero,
+                activeColor: authBleu,
+                title: const Text(
+                  'J’accepte le traitement de mes données de santé (loi tunisienne n° 2004-63).',
+                  style: TextStyle(fontSize: 14, height: 1.35, color: authBleuFonce),
+                ),
+                subtitle: _accordManquant ? Text('Cochez cette case pour créer votre compte.', style: TextStyle(color: Theme.of(context).colorScheme.error)) : null,
+              ),
+            ),
+            const SizedBox(height: 12),
             BoutonPrincipal(
                 texte: 'Créer mon compte',
                 chargement: _chargement,

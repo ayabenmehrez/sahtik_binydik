@@ -24,7 +24,7 @@ class SectionAcces extends StatelessWidget {
 
   Future<void> _retirer(BuildContext context, AccesDossier a) async {
     final nom = _qui(a)?.nom ?? 'Ce soignant';
-    final oui = await showDialog<bool>(
+    final oui = await dialogueClient<bool>(
       context: context,
       builder: (c) => AlertDialog(
         title: const Text('Retirer l’accès ?'),
@@ -67,7 +67,7 @@ class SectionAcces extends StatelessWidget {
           child: soignants == null
               ? OutlinedButton.icon(onPressed: onRecharger, icon: const Icon(Icons.refresh, size: 18), label: const Text('Charger les soignants'))
               : OutlinedButton.icon(
-                  onPressed: () => showDialog<void>(context: context, builder: (_) => _Choix(soignants: soignants!, onAccorder: onAccorder)),
+                  onPressed: () => dialogueClient<void>(context: context, builder: (_) => _Choix(soignants: soignants!, onAccorder: onAccorder)),
                   icon: const Icon(Icons.person_add_alt_outlined, size: 19),
                   label: const Text('Autoriser un soignant'),
                 ),

@@ -161,7 +161,7 @@ class _PageContactsState extends State<PageContacts> {
                         Text('${c.derniere.isAfter(DateTime.now()) ? 'Prévu' : 'Dernière fois'} : ${dateCourte(c.derniere)}', style: const TextStyle(fontSize: 13, color: Teintes.encreDouce)),
                       ]),
                     ),
-                    ...boutonsContact(context, telephone: c.telephone, position: c.position),
+                    ...boutonsContact(context, telephone: c.telephone, whatsapp: c.whatsapp, position: c.position),
                   ]),
                 );
               },
@@ -214,7 +214,7 @@ class _ListeActivitesState extends State<ListeActivites> with AutomaticKeepAlive
   }
 
   Future<bool> _confirmer(String titre, String texte, String oui, {String non = 'Retour'}) async =>
-      await showDialog<bool>(
+      await dialogueClient<bool>(
         context: context,
         builder: (c) => AlertDialog(
           title: Text(titre),
@@ -313,7 +313,7 @@ class _ListeActivitesState extends State<ListeActivites> with AutomaticKeepAlive
 
   /// Horaires proposés par les infirmiers : le patient en accepte un, ou les refuse.
   Future<void> _horaires(Activite a) async {
-    final choix = await showDialog<(String, bool)>(
+    final choix = await dialogueClient<(String, bool)>(
       context: context,
       builder: (c) => AlertDialog(
         title: const Text('Horaires proposés'),

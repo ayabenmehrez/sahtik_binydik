@@ -2,8 +2,10 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 
+import '../../../pharmacie/widgets/scanner_camera.dart' show scannerAvecCamera;
 import '../../accueil/style_accueil.dart';
 import '../../sante_ia/agent_service.dart' show MedicamentChoisi;
+import '../../sante_ia/page_scanner.dart' show appareilMobile;
 import '../../sante_rendez_vous/cadre.dart';
 import '../../sante_rendez_vous/depot_sante.dart' show Position2, lirePosition;
 import '../explorer_modeles.dart';
@@ -84,6 +86,14 @@ class _PageMedicamentsState extends State<PageMedicaments> {
         _panneRecherche = true;
       });
     }
+  }
+
+  Future<void> _scannerBoite() async {
+    FocusManager.instance.primaryFocus?.unfocus();
+    final code = await scannerAvecCamera(context);
+    if (code == null || !mounted) return;
+    _champ.text = code;
+    await _chercher(code);
   }
 
   void _ajouter(Medicament m) {
@@ -216,7 +226,12 @@ class _PageMedicamentsState extends State<PageMedicaments> {
             if (t.trim().length >= 2) _chercher(t);
           },
           textInputAction: TextInputAction.search,
-          decoration: const InputDecoration(labelText: 'Nom, substance ou code-barres', prefixIcon: Icon(Icons.search, color: Teintes.cobalt)),
+          decoration: InputDecoration(
+            labelText: 'Nom, substance ou code-barres',
+            prefixIcon: const Icon(Icons.search, color: Teintes.cobalt),
+            // Sur ordinateur, pas de caméra : le code se tape
+            suffixIcon: appareilMobile ? IconButton(tooltip: 'Scanner le code-barres d’une boîte', onPressed: _scannerBoite, icon: const Icon(Icons.qr_code_scanner, color: Teintes.cobalt)) : null,
+          ),
         ),
         if (_enRecherche) const Padding(padding: EdgeInsets.only(top: 12), child: LinearProgressIndicator()),
         if (_panneRecherche) Padding(padding: const EdgeInsets.only(top: 12), child: Avis.erreur('La recherche n’a pas abouti.', action: 'Réessayer', onAction: () => _chercher(_champ.text))),

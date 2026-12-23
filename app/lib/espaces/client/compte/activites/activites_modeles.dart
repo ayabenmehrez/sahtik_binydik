@@ -35,6 +35,7 @@ class Activite {
     this.lignes = const [],
     this.note,
     this.telephone,
+    this.whatsapp,
     this.position,
     this.actions = const [],
   });
@@ -46,7 +47,7 @@ class Activite {
   final String titre, statut;
   final Color ton;
   final bool enCours;
-  final String? quand, note, telephone;
+  final String? quand, note, telephone, whatsapp;
   final List<String> lignes;
   final (double, double)? position;
   final List<ActionActivite> actions;
@@ -109,6 +110,7 @@ Activite lireRendezVous(Map<String, dynamic> r, DateTime maintenant) {
             ? 'Ce créneau a été pris par un autre patient.'
             : null,
     telephone: _t(m['telephone']),
+    whatsapp: _t(m['whatsapp']),
     position: _position(m),
     actions: [
       if (propose) ...[ActionActivite.accepterCreneau, ActionActivite.refuserCreneau],
@@ -126,6 +128,7 @@ String? _etatLigne(Map<String, dynamic> l, String reservation) => switch (l['mot
       'stock_indisponible' => 'indisponible',
       'vendu_comptoir' || 'stock_manquant' => 'n’est plus disponible',
       'non_retiree' => 'non retiré',
+      'autre' => 'refusé${_t(l['motif_autre']) == null ? '' : ' : ${_t(l['motif_autre'])}'}',
       _ => l['statut'] == 'refusee' && reservation != 'annulee' ? 'refusé' : null,
     };
 
@@ -140,11 +143,17 @@ List<Map<String, dynamic>> lignesManquantes(Map<String, dynamic> r) {
   return manquantes.isEmpty ? lignes : manquantes;
 }
 
+/// « 1 sur 2 » quand le patient n'a pas tout pris au retrait.
+String _quantite(Map<String, dynamic> l) {
+  final q = l['quantite'] as num?, prise = l['quantite_retiree'] as num?;
+  return l['statut'] == 'retiree' && q != null && prise != null && prise < q ? '$prise sur $q' : '$q';
+}
+
 Activite lireReservation(Map<String, dynamic> r) {
   final p = _m(r['pharmacie']), s = '${r['statut']}';
   final lignes = [for (final l in (r['lignes'] as List?) ?? const []) _m(l)];
   final gardees = [for (final l in lignes) if (!const ['refusee', 'annulee'].contains(l['statut'])) l];
-  final disponibles = lignesDisponibles(r), manquants = lignes.any((l) => l['motif_refus'] == 'stock_indisponible');
+  final disponibles = lignesDisponibles(r), manquants = lignes.any((l) => l['statut'] == 'refusee' && l['motif_refus'] != 'refus_global');
   final refusees = lignes.any((l) => l['statut'] == 'refusee');
   final (statut, ton) = switch (s) {
     'en_attente' => ('En attente de la pharmacie', Teintes.ambre),
@@ -155,7 +164,7 @@ Activite lireReservation(Map<String, dynamic> r) {
     'annulee' => ('Annulée', Teintes.encreDouce),
     _ => (s.replaceAll('_', ' '), Teintes.encreDouce),
   };
-  final total = gardees.fold<num>(0, (t, l) => t + ((l['prix_unitaire'] as num?) ?? 0) * ((l['quantite'] as num?) ?? 0));
+  final total = gardees.fold<num>(0, (t, l) => t + ((l['prix_unitaire'] as num?) ?? 0) * ((l['quantite_retiree'] as num?) ?? (l['quantite'] as num?) ?? 0));
   final enCours = s == 'en_attente' || s == 'confirmee';
   final ordonnance = gardees.any((l) => l['sur_ordonnance'] == true);
   final limite = _quand(r['retrait_limite_le']), reponse = _quand(r['expire_le']);
@@ -169,7 +178,7 @@ Activite lireReservation(Map<String, dynamic> r) {
     quand: r['cree_le'] == null ? null : 'Demandée ${_quand(r['cree_le'])}',
     lignes: [
       for (final l in lignes)
-        '${l['quantite']} × ${[?_t(l['nom']), ?_t(l['dosage'])].join(' ')}'
+        '${_quantite(l)} × ${[?_t(l['nom']), ?_t(l['dosage'])].join(' ')}'
             '${switch (_etatLigne(l, s)) { final e? => ' ($e)', _ => '' }}',
       if (gardees.isNotEmpty && total > 0) 'Total indicatif : ${prixTnd(total)}',
     ],
@@ -182,7 +191,12 @@ Activite lireReservation(Map<String, dynamic> r) {
           'retrait_non_effectue' => 'Le retrait n’a pas été fait à temps.',
           'annulee_client' => 'Vous avez annulé cette réservation.',
           'stock_indisponible' || 'vendu_comptoir' || 'stock_manquant' => 'Le stock n’était plus disponible.',
-          'annulation_pharmacie' => 'La pharmacie a annulé cette réservation.',
+          'annulation_pharmacie' => 'La pharmacie a annulé cette réservation${switch (r['motif_annulation']) {
+                'fermeture_imprevue' => ' : fermeture imprévue',
+                'incident' => ' à cause d’un incident',
+                'produit_non_conforme' => ' : produit non conforme',
+                _ => '',
+              }}.',
           'refus_pharmacien' => 'La pharmacie a refusé cette réservation.',
           _ => null,
         },
@@ -233,10 +247,12 @@ Activite lireSoin(Map<String, dynamic> d, List<dynamic> visites, DateTime mainte
     quand: _quand(prochaine?['debut_prevu']) ?? _quand(siennes.lastOrNull?['debut_prevu']) ?? _quand(d['date_souhaitee']) ?? (s == 'en_attente' ? 'Dès que possible' : _quand(d['cree_le'])),
     lignes: [
       if (infirmier.isNotEmpty) 'Infirmier : $infirmier',
+      if (((prochaine?['nb_reports'] as num?) ?? 0) > 0) 'Visite reportée par l’infirmier',
       if (n > 1) '$n visites, ${d['recurrence'] == 'hebdomadaire' ? 'une par semaine' : 'une par jour'}',
     ],
     note: propose ? (propositions == 1 ? 'Un infirmier propose un autre horaire.' : '$propositions infirmiers proposent un autre horaire.') : null,
     telephone: siennes.isEmpty ? null : _t(_m(siennes.last['infirmier'])['telephone']),
+    whatsapp: siennes.isEmpty ? null : _t(_m(siennes.last['infirmier'])['whatsapp']),
     actions: [
       if (propose) ActionActivite.voirHoraires,
       if (s == 'acceptee' && _m(d['infirmier'])['id'] != null) ActionActivite.partagerDossier,
@@ -273,11 +289,11 @@ Activite lireAlerte(Map<String, dynamic> a, DateTime maintenant) {
 
 /// Médecin, infirmier ou pharmacie déjà rencontré (cahier §10.2).
 class Contact {
-  const Contact({required this.id, required this.genre, required this.nom, required this.derniere, this.detail, this.adresse, this.telephone, this.position});
+  const Contact({required this.id, required this.genre, required this.nom, required this.derniere, this.detail, this.adresse, this.telephone, this.whatsapp, this.position});
   final String id, nom;
   final GenreActivite genre;
   final DateTime derniere;
-  final String? detail, adresse, telephone;
+  final String? detail, adresse, telephone, whatsapp;
   final (double, double)? position;
 }
 
@@ -293,12 +309,12 @@ List<Contact> contactsConnus(List<dynamic> rdv, List<dynamic> visites, List<dyna
   for (final r in rdv.whereType<Map<dynamic, dynamic>>()) {
     final m = _m(r['medecin']), d = _d(r['debut']);
     if (d == null || m['id'] == null || !const ['confirme', 'termine'].contains(r['statut'])) continue;
-    ajouter(Contact(id: '${m['id']}', genre: GenreActivite.rendezVous, nom: 'Dr ${nomPersonne(m)}', derniere: d, detail: _t(m['specialite']), adresse: _t(m['adresse']), telephone: _t(m['telephone']), position: _position(m)));
+    ajouter(Contact(id: '${m['id']}', genre: GenreActivite.rendezVous, nom: 'Dr ${nomPersonne(m)}', derniere: d, detail: _t(m['specialite']), adresse: _t(m['adresse']), telephone: _t(m['telephone']), whatsapp: _t(m['whatsapp']), position: _position(m)));
   }
   for (final v in visites.whereType<Map<dynamic, dynamic>>()) {
     final i = _m(v['infirmier']), d = _d(v['debut_prevu']);
     if (d == null || i['id'] == null || v['statut'] == 'annulee') continue;
-    ajouter(Contact(id: '${i['id']}', genre: GenreActivite.soin, nom: nomPersonne(i), derniere: d, detail: 'Soins à domicile', telephone: _t(i['telephone'])));
+    ajouter(Contact(id: '${i['id']}', genre: GenreActivite.soin, nom: nomPersonne(i), derniere: d, detail: 'Soins à domicile', telephone: _t(i['telephone']), whatsapp: _t(i['whatsapp'])));
   }
   for (final r in reservations.whereType<Map<dynamic, dynamic>>()) {
     final p = _m(r['pharmacie']), d = _d(r['cree_le']);

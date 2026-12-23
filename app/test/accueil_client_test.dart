@@ -21,6 +21,15 @@ class _Service extends ServiceAccueil {
   final DonneesAccueil donnees;
   @override
   Future<DonneesAccueil> charger() async => donnees;
+  @override
+  void Function() ecouterNotifications(void Function(String type) surNouvelle) {
+    signaler = surNouvelle;
+    return () => signaler = null;
+  }
+
+  static void Function(String type)? signaler;
+  @override
+  Stream<bool> get motDePasseAChoisir => const Stream.empty();
 }
 
 /// Compte combien de fois la carte est créée : elle ne doit l'être qu'une fois.
@@ -83,6 +92,16 @@ void main() {
 
   VueClient menu(WidgetTester t) => t.widget<BarreHaute>(find.byType(BarreHaute)).vue;
   Finder poignee(Colonne c) => find.byKey(ValueKey(c));
+
+  testWidgets('une notification reçue en direct s’affiche avec un accès à la page', (t) async {
+    await ouvrir(t, const Size(1440, 900));
+    _Service.signaler!('rdv_accepte');
+    await attendre(t);
+    expect(find.byType(SnackBar), findsOneWidget);
+    expect(find.text('Voir'), findsOneWidget);
+    await t.pumpWidget(const SizedBox());
+    expect(_Service.signaler, isNull);
+  });
 
   group('Calculs', () {
     test('les colonnes respectent leurs limites et remplissent la largeur', () {

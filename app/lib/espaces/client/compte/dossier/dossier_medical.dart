@@ -81,7 +81,7 @@ class DossierMedicalState extends State<DossierMedical> {
   /// Aucune donnée de santé n'est écrite avant l'accord du patient (cahier §2).
   Future<bool> _accord() async {
     if (_consentement) return true;
-    final oui = await showDialog<bool>(
+    final oui = await dialogueClient<bool>(
       context: context,
       builder: (c) => AlertDialog(
         title: const Text('Vos données de santé'),

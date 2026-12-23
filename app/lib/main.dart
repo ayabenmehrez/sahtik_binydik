@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'core/accueil_visiteur.dart';
+import 'core/notifications/push_service.dart';
 import 'core/porte_role.dart';
 import 'core/supabase.dart';
 import 'core/theme.dart';
@@ -29,6 +30,7 @@ Future<void> main() async {
     return;
   }
   await Supabase.initialize(url: _supabaseUrl, publishableKey: _supabaseAnonKey);
+  ServicePush.instance.preparer(); // sans attendre : l'application s'affiche même si Firebase est lent
   runApp(const HealthConnectApp());
 }
 
