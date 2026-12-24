@@ -5,6 +5,8 @@ import '../../theme/theme_pharmacie.dart';
 import '../../widgets/bouton_pharmacie.dart';
 import '../../widgets/champ_pharmacie.dart';
 import '../../widgets/page_auth.dart';
+import '../accueil/ecran_tableau_bord.dart';
+import 'ecran_bienvenue.dart';
 
 /// Écran 5 : vérification d'identité (saisie manuelle de la CIN et du diplôme).
 /// L'OCR sur téléphone remplira plus tard ces mêmes champs.
@@ -89,7 +91,10 @@ class _EcranIdentiteState extends State<EcranIdentite> {
       final code = (res.data is Map ? res.data['code'] : null) as String?;
       if (code == 'ok') {
         _message('Identité vérifiée : votre compte est pharmacien.');
-        // TODO : naviguer vers la création de la pharmacie / tableau de bord.
+        if (!mounted) return;
+        Navigator.of(context).pushAndRemoveUntil(
+            MaterialPageRoute(builder: (_) => const EcranTableauBord()),
+            (route) => false);
       } else {
         _message(_traduire(code ?? 'inconnu'));
       }
@@ -104,6 +109,19 @@ class _EcranIdentiteState extends State<EcranIdentite> {
     }
   }
 
+  Future<void> _deconnecter() async {
+    try {
+      await Supabase.instance.client.auth.signOut();
+    } catch (e) {
+      _message('Déconnexion impossible : $e');
+      return;
+    }
+    if (!mounted) return;
+    Navigator.of(context).pushAndRemoveUntil(
+        MaterialPageRoute(builder: (_) => const EcranBienvenue()),
+        (route) => false);
+  }
+
   String? _oblig(String? v) =>
       (v == null || v.trim().isEmpty) ? 'Champ obligatoire' : null;
 
@@ -116,7 +134,7 @@ class _EcranIdentiteState extends State<EcranIdentite> {
   @override
   Widget build(BuildContext context) {
     return PageAuth(
-      retour: true,
+      retour: Navigator.of(context).canPop(),
       child: Form(
         key: _cle,
         child: Column(
@@ -202,6 +220,11 @@ class _EcranIdentiteState extends State<EcranIdentite> {
                 texte: 'Valider mon identité',
                 enCours: _enCours,
                 onPressed: _envoyer),
+            const SizedBox(height: 8),
+            TextButton(
+              onPressed: _enCours ? null : _deconnecter,
+              child: const Text('Se déconnecter'),
+            ),
           ],
         ),
       ),

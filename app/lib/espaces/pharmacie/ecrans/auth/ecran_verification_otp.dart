@@ -7,6 +7,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../theme/theme_pharmacie.dart';
 import '../../widgets/bouton_pharmacie.dart';
 import '../../widgets/page_auth.dart';
+import 'ecran_identite.dart';
 
 /// Écran 3 : saisie du code à 6 chiffres envoyé par e-mail.
 class EcranVerificationOtp extends StatefulWidget {
@@ -69,7 +70,12 @@ class _EcranVerificationOtpState extends State<EcranVerificationOtp> {
         email: widget.email,
         token: _code.text,
       );
-      _message('E-mail vérifié. Prochaine étape : CIN et diplôme (à construire).');
+      if (!mounted) return;
+      _message('E-mail vérifié. Complétez maintenant votre identité.');
+      // On ne revient plus au code : il ne sert qu'une fois.
+      Navigator.of(context).pushAndRemoveUntil(
+          MaterialPageRoute(builder: (_) => const EcranIdentite()),
+          (route) => false);
     } on AuthException catch (e) {
       _message('Code refusé : ${e.message}');
     } catch (e) {
