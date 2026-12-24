@@ -38,6 +38,39 @@ class _EtatReception extends State<EcranReceptionLot> {
   ProduitStock get _p => widget.produit;
 
   @override
+  void initState() {
+    super.initState();
+    _expiration.addListener(_formaterExpiration);
+  }
+
+  /// Ajoute les « / » tout seul : le clavier numérique du téléphone n'en a pas.
+  /// 032027 devient 03/2027 et 15032027 devient 15/03/2027.
+  void _formaterExpiration() {
+    var c = _expiration.text.replaceAll(RegExp(r'\D'), '');
+    var texte = c;
+    if (c.length > 2) {
+      // Un mois commence par 0 ou 1, une année par 2 :
+      // le 3e chiffre indique donc le format saisi.
+      final avecJour = c[2] == '0' || c[2] == '1';
+      final max = avecJour ? 8 : 6;
+      if (c.length > max) c = c.substring(0, max);
+      texte = '${c.substring(0, 2)}/';
+      if (!avecJour) {
+        texte += c.substring(2);
+      } else if (c.length <= 4) {
+        texte += c.substring(2);
+      } else {
+        texte += '${c.substring(2, 4)}/${c.substring(4)}';
+      }
+    }
+    if (texte != _expiration.text) {
+      _expiration.value = TextEditingValue(
+          text: texte,
+          selection: TextSelection.collapsed(offset: texte.length));
+    }
+  }
+
+  @override
   void dispose() {
     _prix.dispose();
     _seuil.dispose();
@@ -227,10 +260,10 @@ class _EtatReception extends State<EcranReceptionLot> {
                   ),
                   const SizedBox(height: 12),
                   ChampPharmacie(
-                    hint: 'Expiration (MM/AAAA ou JJ/MM/AAAA)',
+                    hint: 'Expiration : mois et année, ou date complète',
                     icone: Icons.event_outlined,
                     controller: _expiration,
-                    type: TextInputType.datetime,
+                    type: TextInputType.number,
                     validator: (v) {
                       final d = parserExpiration(v ?? '');
                       if (d == null) return 'Format MM/AAAA ou JJ/MM/AAAA';
@@ -256,6 +289,7 @@ class _EtatReception extends State<EcranReceptionLot> {
                   ),
                   const SizedBox(height: 8),
                   const Text(
+                      'Tapez seulement les chiffres (ex. 032027). '
                       'Une date saisie en MM/AAAA vaut le dernier jour du mois. '
                       'Un lot reçu à $delaiBlocageAutoJ jours ou moins de son '
                       'expiration est créé mais bloqué.',

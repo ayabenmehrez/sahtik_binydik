@@ -14,6 +14,10 @@ import '../../widgets/scanner_camera.dart';
 /// bouton dépend de ce délai ; la base refuse l'annulation si elle est tardive.
 const _delaiAnnulation = Duration(seconds: 10);
 
+const _vert = Color(0xFF0B8A6F);
+const _fonce = Color(0xFF0B3B32);
+const _clair = Color(0xFFDDF5EC);
+
 String _dt(double v) => '${v.toStringAsFixed(3).replaceAll('.', ',')} DT';
 
 /// Vente rapide ou multiple, enregistrée en base (vente_comptoir).
@@ -185,27 +189,52 @@ class _EtatVente extends State<EcranVente> {
         .fold(0.0, (s, e) => s + _produit(e.key).prix! * e.value);
 
     return ListView(
-      padding: const EdgeInsets.all(20),
+      padding: EdgeInsets.zero,
       children: [
-        const Text('Vente rapide',
-            style: TextStyle(fontSize: 24, fontWeight: FontWeight.w800)),
-        const SizedBox(height: 14),
-        TextField(
-          controller: _saisie,
-          focusNode: _focus,
-          autofocus: true,
-          onChanged: (_) => setState(() {}),
-          onSubmitted: _soumettre,
-          decoration: InputDecoration(
-            hintText: 'Scanner un code-barres ou chercher un médicament',
-            prefixIcon: const Icon(Icons.qr_code_scanner_rounded),
-            suffixIcon: cameraDisponible
-                ? IconButton(
-                    tooltip: 'Scanner avec la caméra',
-                    icon: const Icon(Icons.photo_camera_outlined),
-                    onPressed: _scanner,
-                  )
-                : null,
+        _entete(),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
+          child:
+              Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Material(
+          elevation: 6,
+          shadowColor: const Color(0x330B8A6F),
+          borderRadius: BorderRadius.circular(22),
+          color: Colors.white,
+          child: Padding(
+            padding: const EdgeInsets.all(10),
+            child: Row(children: [
+              Container(
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                    color: _clair, borderRadius: BorderRadius.circular(14)),
+                child: const Icon(Icons.qr_code_scanner_rounded, color: _fonce),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: TextField(
+                  controller: _saisie,
+                  focusNode: _focus,
+                  autofocus: true,
+                  onChanged: (_) => setState(() {}),
+                  onSubmitted: _soumettre,
+                  decoration: const InputDecoration(
+                    hintText: 'Scanner un code-barres ou chercher un produit…',
+                    border: InputBorder.none,
+                    enabledBorder: InputBorder.none,
+                    focusedBorder: InputBorder.none,
+                    filled: false,
+                  ),
+                ),
+              ),
+              if (cameraDisponible)
+                IconButton(
+                  tooltip: 'Scanner avec la caméra',
+                  icon: const Icon(Icons.photo_camera_rounded,
+                      color: _fonce, size: 30),
+                  onPressed: _scanner,
+                ),
+            ]),
           ),
         ),
         for (final p in suggestions)
@@ -225,9 +254,7 @@ class _EtatVente extends State<EcranVente> {
             ),
           ),
         const SizedBox(height: 12),
-        if (_panier.isEmpty)
-          const Text('Le panier est vide.',
-              style: TextStyle(color: CouleursPharmacie.texteDoux)),
+        if (_panier.isEmpty && suggestions.isEmpty) _panierVide(),
         for (final e in _panier.entries)
           Card(
             color: Colors.white,
@@ -259,7 +286,83 @@ class _EtatVente extends State<EcranVente> {
               enCours: _enCours,
               onPressed: _valider),
         ],
+          ]),
+        ),
       ],
     );
   }
+
+  Widget _entete() => Container(
+        padding: const EdgeInsets.fromLTRB(20, 24, 20, 28),
+        margin: const EdgeInsets.only(bottom: 4),
+        decoration: const BoxDecoration(
+          gradient: LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: [Color(0xFFF1FCF8), Color(0xFFB9EBD9)]),
+          borderRadius: BorderRadius.vertical(
+              bottom: Radius.elliptical(400, 50)),
+        ),
+        child: const Row(children: [
+          Expanded(
+            child:
+                Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text('Vente rapide',
+                  style: TextStyle(
+                      fontSize: 34,
+                      fontWeight: FontWeight.w900,
+                      color: _fonce)),
+              SizedBox(height: 4),
+              Text('Scannez un code-barres ou recherchez un produit'),
+            ]),
+          ),
+          Icon(Icons.add_shopping_cart_rounded, size: 76, color: _vert),
+        ]),
+      );
+
+  Widget _panierVide() => Center(
+        child: Padding(
+          padding: const EdgeInsets.only(top: 36),
+          child: Column(children: [
+            Container(
+              width: 210,
+              height: 150,
+              decoration: BoxDecoration(
+                  color: _clair, borderRadius: BorderRadius.circular(70)),
+              child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    const Icon(Icons.qr_code_scanner_rounded,
+                        size: 68, color: _fonce),
+                    const SizedBox(height: 10),
+                    // Petit code-barres dessiné
+                    Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+                      for (final l in [3, 1, 2, 4, 1, 3, 1, 2, 4, 2, 1, 3])
+                        Container(
+                            width: l * 1.5,
+                            height: 26,
+                            margin: const EdgeInsets.symmetric(horizontal: 1.5),
+                            color: _fonce),
+                    ]),
+                  ]),
+            ),
+            const SizedBox(height: 20),
+            const Text('Le panier est vide.',
+                style: TextStyle(
+                    fontSize: 22,
+                    fontWeight: FontWeight.w800,
+                    color: _fonce)),
+            const SizedBox(height: 8),
+            const Text(
+                'Commencez par scanner un produit\nou effectuer une recherche.',
+                textAlign: TextAlign.center,
+                style: TextStyle(color: CouleursPharmacie.texteDoux)),
+            const SizedBox(height: 16),
+            const Align(
+                alignment: Alignment.centerLeft,
+                child: Icon(Icons.eco_rounded,
+                    size: 70, color: Color(0xFF9ED9C3))),
+          ]),
+        ),
+      );
 }
