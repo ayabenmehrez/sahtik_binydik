@@ -36,7 +36,7 @@ Il faut une virgule entre chaque ligne, et aussi après la dernière ligne qui �
 
 Aujourd'hui, la base et la fonction d'envoi n'ont pas le même secret : tous les envois sont refusés. Le script ci-dessous met le même des deux côtés, sans rien afficher. Il modifie le projet Supabase en ligne.
 
-**Projet Firebase nouveau** (ou si vous n'êtes pas sûr) :
+**Il faut la clé de service** (au 23 décembre, celle de Supabase est vide) :
 
 1. Paramètres du projet > **Comptes de service** > **Générer une nouvelle clé privée**.
 2. Laissez le fichier dans Téléchargements. **Cette clé est secrète** : ni dans le dossier du projet, ni dans une conversation.
@@ -48,7 +48,7 @@ node tools/configurer_push.mjs "$HOME\Downloads\NOM-DU-FICHIER.json"
 
 4. Quand le script dit « C'est réglé », supprimez ce fichier.
 
-**Projet Firebase déjà existant, dont la clé est déjà dans Supabase :**
+**Plus tard, pour changer seulement le secret partagé :**
 
 ```powershell
 node tools/configurer_push.mjs

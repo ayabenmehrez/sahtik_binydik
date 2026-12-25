@@ -104,7 +104,7 @@ Deno.serve(async (req) => {
         headers: { Authorization: `Bearer ${jeton}`, 'Content-Type': 'application/json' },
         body: JSON.stringify({
           message: {
-            fid: appareil.jeton, // identifiant d'installation Firebase (« token » est déprécié)
+            token: appareil.jeton, // accepte les anciens jetons et les nouveaux identifiants ; passer à « fid » quand il n'y aura plus d'anciens
             notification: { title: texte.titre, body: texte.corps },
             data: {
               type: notif.type,

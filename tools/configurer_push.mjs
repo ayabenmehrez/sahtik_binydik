@@ -66,6 +66,9 @@ function principal(chemin) {
   const faux = Object.entries(secrets).filter(([, v]) => !liste.includes(empreinte(v))).map(([n]) => n);
   if (!base.includes(empreinte(secrets.PUSH_WEBHOOK_SECRET))) faux.push('coffre de la base');
   if (faux.length) arret(`Valeur différente après l’envoi : ${faux.join(', ')}. Dites-le-moi avant de continuer.`);
+  if (!chemin && liste.includes(empreinte(''))) {
+    arret('Le secret partagé est bon, mais un secret en ligne est VIDE (sûrement la clé Firebase) : aucun push ne peut partir.\nRelancez avec la clé de service : node tools/configurer_push.mjs "C:\\...\\cle.json"');
+  }
   console.log('\nC’est réglé : la base et la fonction partagent le même secret.' + (chemin ? '\nSupprimez maintenant le fichier de clé de votre ordinateur.' : ''));
 }
 
