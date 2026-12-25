@@ -1,6 +1,11 @@
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pointer_interceptor/pointer_interceptor.dart';
+import 'package:supabase_flutter/supabase_flutter.dart' show RealtimeChannel;
+
+import '../../core/ecoute_notifications.dart';
+import '../../core/message_app.dart';
+import '../../core/supabase.dart';
 
 import 'accueil/barre_navigation.dart';
 import 'accueil/cartes_infos.dart';
@@ -45,6 +50,7 @@ class _ClientAccueilState extends State<ClientAccueil> {
   DonneesAccueil _donnees = const DonneesAccueil();
   bool _chargement = true;
   int _lecture = 0;
+  RealtimeChannel? _canal;
 
   /// Rendez-vous et Profil ne sont construits qu'à leur première ouverture.
   final _ouvertes = <VueClient>{};
@@ -56,10 +62,19 @@ class _ClientAccueilState extends State<ClientAccueil> {
     _etat.addListener(_surChangement);
     _etat.restaurer();
     _charger();
+    // Les tests remplacent le service et n'initialisent pas Supabase
+    if (widget.service.runtimeType == ServiceAccueil) {
+      _canal = ecouterNotifications((n) {
+        if (!mounted) return;
+        MessageApp.info(context, libellesNotification[n['type']] ?? 'Nouvelle activité sur votre compte.');
+        _charger();
+      });
+    }
   }
 
   @override
   void dispose() {
+    if (_canal != null) supabase.removeChannel(_canal!);
     _etat
       ..removeListener(_surChangement)
       ..dispose();

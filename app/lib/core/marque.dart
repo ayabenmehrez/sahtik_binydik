@@ -46,30 +46,7 @@ class PictogrammeLogo extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      width: taille,
-      height: taille,
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(taille * 0.3),
-        gradient: LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: clair
-              ? const [Couleurs.mentheClaire, Color(0xFF14B8A6)]
-              : const [Color(0xFF16B39C), Couleurs.primaireFonce],
-        ),
-        boxShadow: clair
-            ? [
-                BoxShadow(
-                    color: Couleurs.mentheVive.withValues(alpha: 0.6),
-                    blurRadius: 22,
-                    spreadRadius: -6,
-                    offset: const Offset(0, 8)),
-              ]
-            : null,
-      ),
-      child: Icon(Icons.health_and_safety_rounded,
-          color: clair ? const Color(0xFF04302A) : Colors.white, size: taille * 0.56),
-    );
+    return Image.asset(clair ? 'assets/images/logo_sa7tik_clair.png' : 'assets/images/logo_sa7tik_vert.png',
+        width: taille, height: taille, fit: BoxFit.contain, filterQuality: FilterQuality.high);
   }
 }

@@ -1,19 +1,17 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
-import '../../core/porte_role.dart';
-import '../../core/supabase.dart';
-import 'authentification/page_connexion_client.dart';
-
-/// Point d'entrée de l'espace client (développement indépendant de lib/main.dart).
-/// Lancement :
-/// flutter run -d chrome -t lib/espaces/client/main.dart --dart-define-from-file=dart_defines.json
+import 'core/accueil_visiteur.dart';
+import 'core/porte_role.dart';
+import 'core/supabase.dart';
+import 'core/theme.dart';
 
 const _supabaseUrl = String.fromEnvironment('SUPABASE_URL');
 const _supabaseAnonKey = String.fromEnvironment('SUPABASE_ANON_KEY');
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+
   if (_supabaseUrl.isEmpty || _supabaseAnonKey.isEmpty) {
     runApp(const MaterialApp(
       home: Scaffold(
@@ -31,27 +29,29 @@ Future<void> main() async {
     ));
     return;
   }
-  await Supabase.initialize(url: _supabaseUrl, publishableKey: _supabaseAnonKey);
-  runApp(const HealthConnectClientApp());
+
+  await Supabase.initialize(
+    url: _supabaseUrl,
+    publishableKey: _supabaseAnonKey,
+  );
+
+  runApp(const HealthConnectApp());
 }
 
-class HealthConnectClientApp extends StatelessWidget {
-  const HealthConnectClientApp({super.key});
+class HealthConnectApp extends StatelessWidget {
+  const HealthConnectApp({super.key});
 
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
       title: 'Sa7tik binydik',
       debugShowCheckedModeBanner: false,
-      theme: ThemeData(
-        colorSchemeSeed: const Color(0xFF0B3A8C),
-        useMaterial3: true,
-      ),
+      theme: construireTheme(),
       home: StreamBuilder<AuthState>(
         stream: supabase.auth.onAuthStateChange,
         builder: (context, _) {
           return supabase.auth.currentSession == null
-              ? const PageConnexionClient()
+              ? const AccueilVisiteur()
               : const PorteRole();
         },
       ),

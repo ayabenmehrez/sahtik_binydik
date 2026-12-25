@@ -3,7 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../accueil/style_accueil.dart';
 import '../compte/pages_profil.dart' show PageActivites;
 import '../pharmacies/explorer_modeles.dart';
-import '../pharmacies/explorer_style.dart' show lancer;
+import '../pharmacies/explorer_style.dart' show Etapes, TracePouls, lancer;
 import 'cadre.dart';
 import 'depot_sante.dart';
 import 'page_demande_soin.dart';
@@ -28,21 +28,9 @@ class _PageRendezVousState extends State<PageRendezVous> {
 
   @override
   Widget build(BuildContext context) => LayoutBuilder(builder: (context, c) {
-        final large = c.maxWidth >= 940, etroit = c.maxWidth < 880, tresEtroit = c.maxWidth < 360;
-        final titre = Text('Rendez-vous et soins', style: Theme.of(context).textTheme.headlineMedium?.copyWith(fontSize: etroit ? 25 : 30, color: Teintes.encre));
-        final demandes = OutlinedButton.icon(
-          onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const PageActivites())),
-          icon: const Icon(Icons.event_note_outlined, size: 19),
-          label: const Text('Mes demandes'),
-        );
-        final choix = Verre(
-          rayon: 18,
-          marge: const EdgeInsets.all(5),
-          child: Row(mainAxisSize: etroit ? MainAxisSize.max : MainAxisSize.min, children: [
-            for (final (v, icone, texte) in const [(false, Icons.medical_services_outlined, 'Voir un médecin'), (true, Icons.home_work_outlined, 'Soins à domicile')])
-              if (etroit) Expanded(child: _segment(v, tresEtroit ? null : icone, texte)) else _segment(v, icone, texte),
-          ]),
-        );
+        final large = c.maxWidth >= 940, etroit = c.maxWidth < 720;
+        // Peu de hauteur (petit téléphone, clavier ouvert) : la bannière se réduit
+        final bas = c.maxHeight < 620;
         return Align(
           alignment: Alignment.topCenter,
           child: ConstrainedBox(
@@ -51,14 +39,8 @@ class _PageRendezVousState extends State<PageRendezVous> {
               padding: EdgeInsets.symmetric(horizontal: large ? 24 : 12),
               child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
                 Padding(
-                  padding: EdgeInsets.only(top: etroit ? 14 : 4, bottom: 12),
-                  child: etroit
-                      ? Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                          Row(children: [Expanded(child: titre), if (c.maxWidth >= 600) demandes else IconButton.outlined(tooltip: 'Mes demandes', onPressed: demandes.onPressed, icon: const Icon(Icons.event_note_outlined, color: Teintes.cobalt))]),
-                          const SizedBox(height: 10),
-                          choix,
-                        ])
-                      : Wrap(spacing: 16, runSpacing: 10, alignment: WrapAlignment.spaceBetween, crossAxisAlignment: WrapCrossAlignment.center, children: [titre, choix, demandes]),
+                  padding: EdgeInsets.only(top: etroit ? 10 : 4, bottom: 14),
+                  child: _banniere(context, etroit: etroit, bas: bas),
                 ),
                 Expanded(
                   // Les deux parties gardent leur saisie quand on passe de l'une à l'autre
@@ -73,27 +55,127 @@ class _PageRendezVousState extends State<PageRendezVous> {
         );
       });
 
-  Widget _segment(bool v, IconData? icone, String texte) {
-    final on = v == _soins;
-    return Semantics(
-      button: true,
-      selected: on,
-      child: InkWell(
-        borderRadius: BorderRadius.circular(14),
-        onTap: () => _choisir(v),
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 180),
-          constraints: const BoxConstraints(minHeight: 44),
-          padding: EdgeInsets.symmetric(horizontal: icone == null ? 6 : 12),
-          decoration: BoxDecoration(color: on ? Teintes.cobalt : Teintes.cobalt.withValues(alpha: 0), borderRadius: BorderRadius.circular(14)),
-          child: Row(mainAxisSize: MainAxisSize.min, mainAxisAlignment: MainAxisAlignment.center, children: [
-            if (icone != null) ...[Icon(icone, size: 18, color: on ? Colors.white : Teintes.cobalt), const SizedBox(width: 7)],
-            Flexible(child: Text(texte, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700, color: on ? Colors.white : Teintes.encre))),
+  Widget _banniere(BuildContext context, {required bool etroit, required bool bas}) {
+    void demandes() => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const PageActivites()));
+    return Container(
+      clipBehavior: Clip.antiAlias,
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(28),
+        gradient: const LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [Teintes.cobaltFonce, Teintes.cobalt, Color(0xFF2F6BE0)]),
+        boxShadow: const [BoxShadow(color: Color(0x331548B8), blurRadius: 30, offset: Offset(0, 14))],
+      ),
+      child: CustomPaint(
+        painter: const TracePouls(opacite: .16),
+        child: Padding(
+          padding: EdgeInsets.all(etroit ? 14 : 20),
+          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            Row(children: [
+              Expanded(
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text('Rendez-vous et soins', style: Theme.of(context).textTheme.headlineMedium?.copyWith(fontSize: etroit ? 21 : 28, color: Colors.white, fontWeight: FontWeight.w800)),
+                  if (!bas)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 3),
+                      child: Text('De quoi avez-vous besoin aujourd’hui ?', style: TextStyle(fontSize: etroit ? 13 : 15, color: Colors.white.withValues(alpha: .85))),
+                    ),
+                ]),
+              ),
+              const SizedBox(width: 10),
+              if (etroit)
+                IconButton(
+                  tooltip: 'Mes demandes',
+                  onPressed: demandes,
+                  style: IconButton.styleFrom(backgroundColor: Colors.white.withValues(alpha: .18)),
+                  icon: const Icon(Icons.event_note_outlined, color: Colors.white),
+                )
+              else
+                OutlinedButton.icon(onPressed: demandes, icon: const Icon(Icons.event_note_outlined, size: 19), label: const Text('Mes demandes')),
+            ]),
+            SizedBox(height: bas ? 10 : 16),
+            Row(children: [
+              Expanded(child: _service(false, Icons.medical_services_rounded, 'Voir un médecin', 'Choisissez un créneau libre au cabinet', compact: etroit || bas)),
+              const SizedBox(width: 12),
+              Expanded(child: _service(true, Icons.home_work_rounded, 'Soins à domicile', 'Un infirmier se déplace chez vous', compact: etroit || bas)),
+            ]),
           ]),
         ),
       ),
     );
   }
+
+  Widget _service(bool v, IconData icone, String titre, String texte, {required bool compact}) {
+    final on = v == _soins;
+    return Semantics(
+      button: true,
+      selected: on,
+      child: Material(
+        color: on ? Colors.white : Colors.white.withValues(alpha: .14),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20), side: BorderSide(color: Colors.white.withValues(alpha: on ? 1 : .3))),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: () => _choisir(v),
+          child: Padding(
+            padding: EdgeInsets.all(compact ? 10 : 14),
+            child: Row(children: [
+              CircleAvatar(radius: compact ? 17 : 24, backgroundColor: v ? Teintes.sarcelle : const Color(0xFF6B4FD8), child: Icon(icone, color: Colors.white, size: compact ? 18 : 24)),
+              SizedBox(width: compact ? 8 : 14),
+              Expanded(
+                child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text(titre, maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: compact ? 13 : 16.5, height: 1.2, fontWeight: FontWeight.w800, color: on ? Teintes.encre : Colors.white)),
+                  if (!compact) Text(texte, maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12.5, color: on ? Teintes.encreDouce : Colors.white.withValues(alpha: .85))),
+                ]),
+              ),
+              if (on && !compact) const Icon(Icons.check_circle_rounded, color: Teintes.cobalt),
+            ]),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Spécialité présentée en tuile avec le nombre de médecins.
+class _Specialite extends StatelessWidget {
+  const _Specialite({required this.nom, required this.nombre, required this.actif, required this.onTap});
+  final String nom;
+  final int nombre;
+  final bool actif;
+  final VoidCallback onTap;
+
+  static IconData _icone(String nom) {
+    final n = sansAccents(nom);
+    if (n.contains('cardio')) return Icons.favorite_outline_rounded;
+    if (n.contains('pediat')) return Icons.child_care_rounded;
+    if (n.contains('dent')) return Icons.sentiment_satisfied_alt_rounded;
+    if (n.contains('ophtal')) return Icons.visibility_outlined;
+    if (n.contains('gyne')) return Icons.pregnant_woman_rounded;
+    if (n.contains('dermat')) return Icons.spa_outlined;
+    if (n.contains('psy') || n.contains('neuro')) return Icons.psychology_outlined;
+    if (n.contains('general')) return Icons.medical_services_outlined;
+    return Icons.local_hospital_outlined;
+  }
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+        button: true,
+        selected: actif,
+        child: Material(
+          color: actif ? Teintes.cobalt : Colors.white,
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18), side: BorderSide(color: actif ? Teintes.cobalt : Teintes.filet)),
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            onTap: onTap,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+              child: Row(mainAxisSize: MainAxisSize.min, children: [
+                Icon(_icone(nom), size: 20, color: actif ? Colors.white : Teintes.sarcelle),
+                const SizedBox(width: 8),
+                Text('$nom ($nombre)', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w800, color: actif ? Colors.white : Teintes.encre)),
+              ]),
+            ),
+          ),
+        ),
+      );
 }
 
 /// Recherche d'un médecin. Grand écran : la prise de rendez-vous s'ouvre à côté de la liste.
@@ -163,7 +245,20 @@ class _MedecinsState extends State<_Medecins> {
           Expanded(
             flex: 6,
             child: choisi == null
-                ? const Align(alignment: Alignment.topCenter, child: EtatVide(icone: Icons.touch_app_outlined, texte: 'Choisissez un médecin pour voir ses créneaux libres.'))
+                ? const SingleChildScrollView(
+                    padding: EdgeInsets.only(bottom: 24),
+                    child: BlocClient(
+                      icone: Icons.touch_app_outlined,
+                      titre: 'Comment ça marche',
+                      aide: 'Choisissez un médecin pour voir ses créneaux libres.',
+                      child: Etapes([
+                        'Choisissez un médecin dans la liste',
+                        'Sélectionnez un jour puis une heure',
+                        'Envoyez votre demande',
+                        'Le médecin vous répond : suivez-la dans « Mes demandes »',
+                      ]),
+                    ),
+                  )
                 : SingleChildScrollView(padding: const EdgeInsets.only(bottom: 24), child: PriseRdv(choisi, key: ValueKey(choisi.id), depot: widget.depot)),
           ),
         ]);
@@ -175,22 +270,56 @@ class _MedecinsState extends State<_Medecins> {
     return RefreshIndicator(
       onRefresh: _charger,
       child: ListView(padding: const EdgeInsets.only(bottom: 24), physics: const AlwaysScrollableScrollPhysics(), children: [
+        Container(
+          padding: const EdgeInsets.all(14),
+          decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(22), border: Border.all(color: Teintes.filet)),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        const Text('Trouvez votre médecin', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: Teintes.encre)),
+        const SizedBox(height: 10),
         TextField(
           onChanged: (t) => setState(() => _recherche = t),
           textInputAction: TextInputAction.search,
           decoration: const InputDecoration(hintText: 'Nom, spécialité ou ville', prefixIcon: Icon(Icons.search, color: Teintes.cobalt)),
         ),
-        const SizedBox(height: 10),
+        if (specialites.isNotEmpty) ...[
+          const SizedBox(height: 16),
+          const Text('Spécialité', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: Teintes.encre)),
+          const SizedBox(height: 8),
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Row(children: [
+              for (final s in specialites)
+                Padding(
+                  padding: const EdgeInsets.only(right: 10),
+                  child: _Specialite(
+                    nom: s,
+                    nombre: _tous!.where((e) => e.sousTitre == s).length,
+                    actif: s == _specialite,
+                    onTap: () => setState(() => _specialite = s == _specialite ? null : s),
+                  ),
+                ),
+            ]),
+          ),
+        ],
+        const SizedBox(height: 16),
+        const Text('Filtres', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: Teintes.encre)),
+        const SizedBox(height: 8),
         Wrap(spacing: 8, runSpacing: 8, children: [
-          for (final s in specialites) PastilleChoix(texte: s, actif: s == _specialite, onTap: () => setState(() => _specialite = s == _specialite ? null : s)),
           PastilleChoix(texte: 'CNAM', icone: Icons.verified_user_outlined, actif: _cnam, onTap: () => setState(() => _cnam = !_cnam)),
           PastilleChoix(texte: 'Sans rendez-vous', icone: Icons.directions_walk, actif: _sansRdv, onTap: () => setState(() => _sansRdv = !_sansRdv)),
         ]),
-        const SizedBox(height: 14),
+          ]),
+        ),
+        const SizedBox(height: 16),
+        if (v.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.only(left: 4, bottom: 10),
+            child: Text('${v.length} médecin${v.length > 1 ? 's' : ''} à choisir', style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: Teintes.encre)),
+          ),
         if (v.isEmpty) const EtatVide(icone: Icons.search_off, texte: 'Aucun médecin inscrit ne correspond. Retirez un filtre ou changez la recherche.'),
         for (final e in v)
           Padding(
-            padding: const EdgeInsets.only(bottom: 10),
+            padding: const EdgeInsets.only(bottom: 12),
             child: LigneSoignant(
               e,
               actif: large && e.id == _choisi?.id,

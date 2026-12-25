@@ -3,7 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../accueil/style_accueil.dart';
 import '../compte/pages_profil.dart' show PageActivites;
 import '../pharmacies/explorer_modeles.dart';
-import '../pharmacies/explorer_style.dart' show chiffres, lancer;
+import '../pharmacies/explorer_style.dart' show PhotoEtab, TracePouls, chiffres, degradeType, lancer;
 import 'cadre.dart';
 import 'choix_jour.dart';
 import 'depot_sante.dart';
@@ -219,6 +219,78 @@ class _PriseRdvState extends State<PriseRdv> {
     );
   }
 
+  /// En-tête : qui est le médecin, et comment le joindre.
+  Widget _profil() {
+    final details = [
+      if (m.distanceKm != null) (Icons.place_outlined, formatDistance(m.distanceKm)),
+      if (m.dureeConsultationMin != null) (Icons.schedule_rounded, '${m.dureeConsultationMin} min'),
+      if (m.cnam) (Icons.health_and_safety_outlined, 'CNAM'),
+      if (m.tpe) (Icons.credit_card_rounded, 'Carte bancaire'),
+      if (m.pmr) (Icons.accessible_rounded, 'Accès PMR'),
+      if (m.sansRdv) (Icons.directions_walk_rounded, 'Aussi sans rendez-vous'),
+    ];
+    return Container(
+      margin: const EdgeInsets.only(bottom: 14),
+      clipBehavior: Clip.antiAlias,
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(24),
+        border: Border.all(color: Teintes.filet),
+        boxShadow: const [BoxShadow(color: Color(0x1A1548B8), blurRadius: 28, offset: Offset(0, 12))],
+      ),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        DecoratedBox(
+          decoration: BoxDecoration(gradient: degradeType(TypeEtab.medecin)),
+          child: CustomPaint(
+            painter: const TracePouls(),
+            child: Padding(
+              padding: const EdgeInsets.all(18),
+              child: Row(children: [
+                Container(
+                  padding: const EdgeInsets.all(3),
+                  decoration: const BoxDecoration(color: Colors.white, shape: BoxShape.circle),
+                  child: PhotoEtab(m, largeur: 72, hauteur: 72, rayon: 36),
+                ),
+                const SizedBox(width: 15),
+                Expanded(
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Text(m.nom, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w800, color: Colors.white)),
+                    Text(m.sousTitre ?? 'Médecin', style: TextStyle(fontSize: 13.5, color: Colors.white.withValues(alpha: .85))),
+                    const SizedBox(height: 6),
+                    const Row(children: [
+                      Icon(Icons.verified_rounded, size: 15, color: Colors.white),
+                      SizedBox(width: 5),
+                      Flexible(child: Text('Identité vérifiée', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: Colors.white))),
+                    ]),
+                  ]),
+                ),
+              ]),
+            ),
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.all(16),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            if (m.adresse != null) Text(m.adresse!, style: const TextStyle(fontSize: 13.5, height: 1.4, fontWeight: FontWeight.w700, color: Teintes.encre)),
+            if (details.isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.only(top: 10),
+                child: Wrap(spacing: 14, runSpacing: 8, children: [
+                  for (final (icone, texte) in details)
+                    Row(mainAxisSize: MainAxisSize.min, children: [
+                      Icon(icone, size: 16, color: Teintes.cobalt),
+                      const SizedBox(width: 5),
+                      Text(texte, style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: Teintes.encreDouce)),
+                    ]),
+                ]),
+              ),
+            _contacts(),
+          ]),
+        ),
+      ]),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final reponse = _reponseAvant;
@@ -239,17 +311,9 @@ class _PriseRdvState extends State<PriseRdv> {
     final jour = _jour;
     final libres = jour == null ? const <DateTime>[] : _de(jour);
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      _profil(),
       BlocClient(
-        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          LigneSoignant(
-            m,
-            detail: [m.sousTitre ?? 'Médecin', if (m.adresse != null) m.adresse!, if (m.distanceKm != null) 'à ${formatDistance(m.distanceKm)}'].join(', '),
-            etiquettes: [if (m.dureeConsultationMin != null) '${m.dureeConsultationMin} min', if (m.cnam) 'CNAM', if (m.tpe) 'Carte bancaire', if (m.pmr) 'Accès PMR', if (m.sansRdv) 'Aussi sans rendez-vous'],
-          ),
-          _contacts(),
-        ]),
-      ),
-      BlocClient(
+        icone: Icons.calendar_month_rounded,
         titre: 'Choisissez un créneau',
         aide: 'Créneaux libres du médecin, au moins 2 heures à l’avance.',
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
@@ -279,7 +343,16 @@ class _PriseRdvState extends State<PriseRdv> {
             else
               for (final (titre, matin) in const [('Matin', true), ('Après-midi', false)])
                 if (libres.any((h) => (aTunis(h).hour < 12) == matin)) ...[
-                  Padding(padding: const EdgeInsets.only(top: 6, bottom: 8), child: Text(titre, style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700, color: Teintes.encreDouce))),
+                  Padding(
+                    padding: const EdgeInsets.only(top: 8, bottom: 10),
+                    child: Row(children: [
+                      Icon(matin ? Icons.wb_sunny_outlined : Icons.wb_twilight_rounded, size: 17, color: Teintes.ambre),
+                      const SizedBox(width: 7),
+                      Text(titre, style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w800, color: Teintes.encre)),
+                      const SizedBox(width: 10),
+                      const Expanded(child: Divider()),
+                    ]),
+                  ),
                   Wrap(spacing: 8, runSpacing: 8, children: [
                     for (final h in libres)
                       if ((aTunis(h).hour < 12) == matin)

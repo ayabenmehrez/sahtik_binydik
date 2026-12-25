@@ -4,7 +4,11 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'composants_auth.dart';
 
 class PageInscriptionClient extends StatefulWidget {
-  const PageInscriptionClient({super.key});
+  const PageInscriptionClient({super.key, this.surConnexion});
+
+  /// Ouvre la connexion quand elle n'est pas déjà sous cette page
+  /// (inscription ouverte directement depuis l'accueil).
+  final VoidCallback? surConnexion;
 
   @override
   State<PageInscriptionClient> createState() => _PageInscriptionClientState();
@@ -60,7 +64,7 @@ class _PageInscriptionClientState extends State<PageInscriptionClient> {
         // Confirmation par email activée : pas de session tout de suite.
         afficherMessage(context,
             'Compte créé. Vérifiez votre email pour confirmer votre inscription.');
-        Navigator.of(context).maybePop();
+        _versConnexion();
       } else {
         // Session ouverte : on retire les pages empilées pour laisser
         // apparaître l'espace affiché par la porte des rôles.
@@ -85,6 +89,15 @@ class _PageInscriptionClientState extends State<PageInscriptionClient> {
     }
   }
 
+  void _versConnexion() {
+    final ouvrir = widget.surConnexion;
+    if (ouvrir != null) {
+      ouvrir();
+    } else {
+      Navigator.of(context).maybePop();
+    }
+  }
+
   String? _obligatoire(String? v, String msg) =>
       (v == null || v.trim().isEmpty) ? msg : null;
 
@@ -96,7 +109,7 @@ class _PageInscriptionClientState extends State<PageInscriptionClient> {
       description:
           'Rejoignez la plateforme pour gérer\nvotre santé en toute simplicité.',
       connexionActif: false,
-      onConnexion: () => Navigator.of(context).maybePop(),
+      onConnexion: _versConnexion,
       enfant: Form(
         key: _formKey,
         child: Column(

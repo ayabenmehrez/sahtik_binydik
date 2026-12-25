@@ -56,38 +56,30 @@ class _PageDetailPharmacieState extends State<PageDetailPharmacie> {
     final etat = _etat;
     return FicheCadre(
       etab: e,
-      couleur: Palette.bleu,
+      couleur: teinteForte(TypeEtab.pharmacie),
       action: 'Réserver',
       onAction: widget.onReserver ??
           () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => PageMedicaments(pharmacie: e))),
-      identite: Container(
-        clipBehavior: Clip.antiAlias,
-        decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(28), boxShadow: ombre(0.14, 24)),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          PhotoEtab(e, largeur: double.infinity, hauteur: 230, rayon: 0),
-          Padding(
-            padding: const EdgeInsets.all(20),
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(e.nom, style: const TextStyle(fontSize: 26, fontWeight: FontWeight.w900, color: Palette.texte)),
-              const SizedBox(height: 6),
-              BadgeVerifie(e.type),
-              const SizedBox(height: 6),
-              Text([if (e.distanceKm != null) formatDistance(e.distanceKm), e.adresse ?? 'Adresse non renseignée'].join(', '), style: const TextStyle(color: Palette.doux, height: 1.4)),
-              const SizedBox(height: 12),
-              ChipEtat(ouvert: etat.ouvert, jusqua: etat.jusqua, grand: true),
-              const SizedBox(height: 18),
-              Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
-                BadgeService('CNAM', Icons.verified_user_outlined, e.cnam),
-                BadgeService('TPE', Icons.credit_card, e.tpe),
-                BadgeService('PMR', Icons.accessible, e.pmr),
-                BadgeService('Garde', Icons.nightlight_round, _deGarde),
-              ]),
-            ]),
+      identite: BanniereFiche(
+        etab: e,
+        metier: e.adresse ?? 'Adresse non renseignée',
+        pastilles: [
+          PastilleFiche(
+            etat.ouvert ? (etat.jusqua != null ? 'Ouvert · ferme à ${etat.jusqua}' : 'Ouvert') : 'Fermé',
+            etat.ouvert ? Icons.check_circle : Icons.cancel,
+            etat.ouvert ? const Color(0xFF12794A) : const Color(0xFFC92A2A),
           ),
-        ]),
+          if (_deGarde) const PastilleFiche('De garde', Icons.nightlight_round, Color(0xFFA85F00)),
+        ],
       ),
+      reperes: [
+        if (e.distanceKm != null) (icone: Icons.place_outlined, valeur: formatDistance(e.distanceKm), libelle: 'Distance'),
+        (icone: Icons.health_and_safety_outlined, valeur: e.cnam ? 'Conventionnée' : 'Non indiqué', libelle: 'CNAM'),
+        (icone: Icons.credit_card_rounded, valeur: e.tpe ? 'Acceptée' : 'Non indiqué', libelle: 'Carte bancaire'),
+        (icone: Icons.accessible_rounded, valeur: e.pmr ? 'Accessible' : 'Non indiqué', libelle: 'Accès PMR'),
+      ],
       blocs: [
-        Bloc('Horaires de la semaine', SemaineRythme(_horaires, Palette.vert)),
+        Bloc('Horaires de la semaine', SemaineRythme(_horaires, Palette.vert), icone: Icons.schedule_rounded),
         if (_gardes.isNotEmpty)
           Container(
             margin: const EdgeInsets.only(bottom: 14),
@@ -105,13 +97,11 @@ class _PageDetailPharmacieState extends State<PageDetailPharmacie> {
           ),
         Bloc(
           'Comment réserver',
-          Column(children: [
-            for (final (i, t) in const [(1, 'Choisissez vos médicaments'), (2, 'La pharmacie confirme la réservation'), (3, 'Retirez-les avant l’heure limite, avec l’ordonnance si elle est exigée')])
-              ListTile(
-                contentPadding: EdgeInsets.zero,
-                leading: CircleAvatar(backgroundColor: const Color(0xFFE6EDFF), child: Text('$i', style: const TextStyle(color: Palette.bleu, fontWeight: FontWeight.w900))),
-                title: Text(t, style: const TextStyle(fontWeight: FontWeight.w600, color: Palette.texte)),
-              ),
+          icone: Icons.shopping_bag_outlined,
+          const Etapes([
+            'Choisissez vos médicaments',
+            'La pharmacie confirme la réservation',
+            'Retirez-les avant l’heure limite, avec l’ordonnance si elle est exigée',
           ]),
         ),
       ],

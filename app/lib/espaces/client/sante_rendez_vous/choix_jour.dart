@@ -58,13 +58,15 @@ class ChoixJour extends StatelessWidget {
       excludeSemantics: true,
       child: Material(
         color: on ? Teintes.cobalt : (ok ? Colors.white : Colors.transparent),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14), side: BorderSide(color: on ? Teintes.cobalt : (ok ? Teintes.filet : Colors.transparent))),
+        elevation: on ? 5 : 0,
+        shadowColor: const Color(0x661548B8),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18), side: BorderSide(color: on ? Teintes.cobalt : (ok ? Teintes.filet : Colors.transparent))),
         clipBehavior: Clip.antiAlias,
         child: InkWell(
           key: ValueKey('jour-${j.month}-${j.day}'),
           onTap: ok ? () => onJour(j) : null,
           child: SizedBox(
-            height: 58,
+            height: 66,
             child: FittedBox(fit: BoxFit.scaleDown, child: Column(mainAxisSize: MainAxisSize.min, children: [
               Text(joursLibelles[j.weekday - 1].substring(0, 3), maxLines: 1, style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600, color: c)),
               Text('${j.day}', style: TextStyle(fontSize: 17, height: 1.25, fontWeight: FontWeight.w800, color: c)),

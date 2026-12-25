@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../../theme/theme_pharmacie.dart';
 import '../../widgets/bouton_pharmacie.dart';
@@ -14,6 +14,7 @@ class EcranBienvenue extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return PageAuth(
+      retour: Navigator.of(context).canPop(),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [

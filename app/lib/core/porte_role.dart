@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../espaces/client/client_accueil.dart';
+import '../espaces/infirmier/authentification/ecran_identite_infirmier.dart';
 import '../espaces/infirmier/infirmier_accueil.dart';
 import '../espaces/medecin/medecin_accueil.dart';
 import '../espaces/pharmacie/pharmacie_accueil.dart';
@@ -16,7 +17,7 @@ class PorteRole extends StatefulWidget {
 }
 
 class _PorteRoleState extends State<PorteRole> {
-  late final Future<RoleUtilisateur?> _role = _lireRole();
+  late Future<RoleUtilisateur?> _role = _lireRole();
 
   Future<RoleUtilisateur?> _lireRole() async {
     final id = supabase.auth.currentUser!.id;
@@ -44,6 +45,12 @@ class _PorteRoleState extends State<PorteRole> {
         }
         switch (snap.data) {
           case RoleUtilisateur.client:
+            // Inscription infirmier commencée : le rôle reste « client » tant que l'identité n'est pas vérifiée
+            if (supabase.auth.currentUser?.userMetadata?['role_demande'] == 'infirmier') {
+              return EcranIdentiteInfirmier(onTermine: () => setState(() {
+                    _role = _lireRole();
+                  }));
+            }
             return const ClientAccueil();
           case RoleUtilisateur.pharmacien:
             return const PharmacieAccueil();

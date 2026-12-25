@@ -1,3 +1,4 @@
+import '../../../core/message_app.dart';
 import 'package:material_ui/material_ui.dart';
 
 // ---------- Couleurs et assets partagés par les pages d'authentification ----------
@@ -36,14 +37,14 @@ InputDecoration champAuth(String hint, IconData icone, {Widget? suffixe}) {
   );
 }
 
-/// Page d'authentification : fond, en-tête de marque, carte et bandeau du bas.
+/// Page d'authentification : marque à gauche et carte à droite (web),
+/// les mêmes éléments empilés sur mobile.
 class CadreAuth extends StatelessWidget {
-  /// Première ligne du titre (gras) et seconde ligne (italique bleue).
   final String ligne1;
   final String ligne2;
   final String description;
 
-  /// null = pas d'onglets. true = onglet « Connexion » actif, false = « Créer un compte » actif.
+  /// null = pas d'onglets. true = « Connexion » actif, false = « Créer un compte » actif.
   final bool? connexionActif;
   final VoidCallback? onConnexion;
   final VoidCallback? onInscription;
@@ -65,155 +66,179 @@ class CadreAuth extends StatelessWidget {
     return Scaffold(
       body: FondAuth(
         child: SafeArea(
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.fromLTRB(18, 8, 18, 20),
-            child: Center(
+          child: LayoutBuilder(builder: (context, c) {
+            final large = c.maxWidth >= 900;
+            final largeur = (c.maxWidth - 36).clamp(0.0, 1180.0);
+            final defilement = SingleChildScrollView(
+              padding: const EdgeInsets.fromLTRB(18, 44, 18, 24),
               child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 480),
-                child: Column(
-                  children: [
-                    _EnteteAuth(
-                        ligne1: ligne1, ligne2: ligne2, description: description),
-                    const SizedBox(height: 10),
-                    Container(
-                      width: double.infinity,
-                      padding: const EdgeInsets.fromLTRB(14, 14, 14, 18),
-                      decoration: BoxDecoration(
-                        color: const Color(0xE6FFFFFF),
-                        borderRadius: BorderRadius.circular(34),
-                        border:
-                            Border.all(color: const Color(0xFFFFFFFF), width: 1.5),
-                        boxShadow: const [
-                          BoxShadow(
-                              color: Color(0x1F0B3A8C),
-                              blurRadius: 28,
-                              offset: Offset(0, 10))
-                        ],
-                      ),
-                      child: Column(
-                        children: [
-                          if (connexionActif != null) ...[
-                            OngletsAuth(
-                              connexionActif: connexionActif!,
-                              onConnexion: onConnexion ?? () {},
-                              onInscription: onInscription ?? () {},
-                            ),
+                constraints: BoxConstraints(
+                    minHeight: (c.maxHeight - 68).clamp(0, double.infinity)),
+                child: Center(
+                  child: ConstrainedBox(
+                    constraints: BoxConstraints(maxWidth: large ? 1180 : 480),
+                    child: large
+                        ? Row(children: [
+                            Expanded(
+                                flex: 11,
+                                child: Align(
+                                    alignment: Alignment.centerLeft,
+                                    child: SizedBox(
+                                        width: 420, child: _marque(true)))),
+                            const SizedBox(width: 32),
+                            Expanded(flex: 9, child: _carte(context)),
+                          ])
+                        : Column(children: [
+                            _marque(false),
                             const SizedBox(height: 18),
-                          ],
-                          enfant,
-                        ],
-                      ),
-                    ),
-                  ],
+                            _carte(context),
+                          ]),
+                  ),
                 ),
               ),
-            ),
-          ),
+            );
+            return Stack(children: [
+              // Web : grande photo derrière le texte, sur toute la hauteur.
+              if (large) ...[
+                // Halo et croix claires pour intégrer la photo au fond.
+                Positioned(
+                    left: (c.maxWidth - largeur) / 2 + largeur * 0.50 - c.maxHeight * 0.48,
+                    top: c.maxHeight * 0.02,
+                    child: Container(
+                        width: c.maxHeight * 0.96,
+                        height: c.maxHeight * 0.96,
+                        decoration: const BoxDecoration(
+                            shape: BoxShape.circle,
+                            gradient: RadialGradient(
+                                colors: [Color(0xFFFFFFFF), Color(0x00FFFFFF)])))),
+                Positioned(
+                    // les mains restent entre les textes et le formulaire
+                    left: (c.maxWidth - largeur) / 2 +
+                        largeur * 0.50 -
+                        c.maxHeight * 0.82 * 0.42,
+                    width: c.maxHeight * 0.82,
+                    top: 0,
+                    bottom: 0,
+                    child: const PhotoMainsAuth()),
+                for (final (x, y, t) in const [(0.43, 0.10, 62.0), (0.55, 0.80, 44.0), (0.04, 0.08, 34.0)])
+                  Positioned(
+                      left: c.maxWidth * x,
+                      top: c.maxHeight * y,
+                      child: Icon(Icons.add_rounded, size: t, color: const Color(0xCCFFFFFF))),
+              ],
+              Positioned.fill(child: defilement),
+            ]);
+          }),
         ),
       ),
     );
   }
-}
 
-class _EnteteAuth extends StatelessWidget {
-  final String ligne1;
-  final String ligne2;
-  final String description;
-  const _EnteteAuth(
-      {required this.ligne1, required this.ligne2, required this.description});
+  TextStyle _style(double taille, FontWeight poids, [Color c = authBleuFonce]) =>
+      TextStyle(fontSize: taille, height: 1.2, fontWeight: poids, color: c);
 
-  @override
-  Widget build(BuildContext context) {
-    return SizedBox(
-      height: 300,
-      child: Stack(
-        clipBehavior: Clip.none,
-        children: [
-          const Positioned(
-              right: -18, top: 120, width: 270, height: 152, child: PhotoMainsAuth()),
-          const Positioned(right: 120, top: 40, child: CoeurPulseAuth()),
-          Positioned.fill(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    IconButton(
-                      padding: EdgeInsets.zero,
-                      constraints: const BoxConstraints(),
-                      onPressed: () => Navigator.of(context).maybePop(),
-                      icon: const Icon(Icons.arrow_back, color: authBleuFonce),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 6),
-                Row(
-                  children: [
-                    SizedBox(
-                      width: 60,
-                      height: 60,
-                      child: Image.asset(
-                        authAssetLogo,
-                        fit: BoxFit.contain,
-                        errorBuilder: (_, __, ___) => const Icon(Icons.favorite,
-                            size: 54, color: authBleuVif),
-                      ),
-                    ),
-                    const SizedBox(width: 10),
-                    const Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text('Sa7tik',
-                            style: TextStyle(
-                                fontSize: 28,
-                                height: 1.0,
-                                fontWeight: FontWeight.w800,
-                                color: authBleuFonce)),
-                        Text('binydik',
-                            style: TextStyle(
-                                fontSize: 28,
-                                height: 1.05,
-                                fontWeight: FontWeight.w800,
-                                color: authBleuFonce)),
-                      ],
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 2),
-                const Padding(
-                  padding: EdgeInsets.only(left: 4),
-                  child: Text('Votre santé, notre priorité',
-                      style: TextStyle(
-                          fontStyle: FontStyle.italic,
-                          fontSize: 13,
-                          color: authBleuFonce)),
-                ),
-                const SizedBox(height: 22),
-                Text(ligne1,
-                    style: const TextStyle(
-                        fontSize: 34,
-                        height: 1.0,
-                        fontWeight: FontWeight.w800,
-                        color: authBleuFonce)),
-                const SizedBox(height: 2),
-                Text(ligne2,
-                    style: const TextStyle(
-                        fontSize: 30,
-                        height: 1.1,
-                        fontStyle: FontStyle.italic,
-                        fontWeight: FontWeight.w500,
-                        color: authBleuVif)),
-                const SizedBox(height: 8),
-                Text(description,
-                    style: const TextStyle(
-                        fontStyle: FontStyle.italic,
-                        fontSize: 14,
-                        color: authBleuFonce)),
-              ],
+  Widget _marque(bool large) {
+    final textes = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(mainAxisSize: MainAxisSize.min, children: [
+          Image.asset(authAssetLogo,
+              width: large ? 100 : 64,
+              errorBuilder: (_, _, _) => Icon(Icons.favorite,
+                  size: large ? 90 : 56, color: authBleuVif)),
+          const SizedBox(width: 12),
+          Text('Sa7tik\nbinydik',
+              style: _style(large ? 46 : 30, FontWeight.w800)
+                  .copyWith(height: 1.0)),
+        ]),
+        const SizedBox(height: 6),
+        Text('—  صحتك بين يديك  —',
+            textDirection: TextDirection.rtl,
+            style: _style(large ? 22 : 17, FontWeight.w700)),
+        const SizedBox(height: 22),
+        Text(ligne1, style: _style(large ? 48 : 34, FontWeight.w800)),
+        Text(ligne2,
+            style: _style(large ? 42 : 28, FontWeight.w500, authBleuVif)
+                .copyWith(fontStyle: FontStyle.italic)),
+        const SizedBox(height: 10),
+        Text(description, style: _style(large ? 17 : 14, FontWeight.w500)),
+        const SizedBox(height: 10),
+        Container(width: 72, height: 4, color: authBleu),
+      ],
+    );
+    const services = [
+      (Icons.calendar_month, 'Prendre\nrendez-vous'),
+      (Icons.folder_shared, 'Consulter\nvotre dossier'),
+      (Icons.monitor_heart, 'Suivre votre\nsanté'),
+    ];
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Stack(children: [
+          // Mobile : la même photo, à droite de l'en-tête.
+          if (!large)
+            const Positioned(
+                right: -18,
+                top: 0,
+                bottom: 0,
+                width: 260,
+                child: PhotoMainsAuth()),
+          SizedBox(width: double.infinity, child: textes),
+        ]),
+        const SizedBox(height: 20),
+        Row(children: [
+          for (final (icone, texte) in services)
+            Expanded(
+              child: Container(
+                margin: const EdgeInsets.symmetric(horizontal: 4),
+                padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 4),
+                decoration: BoxDecoration(
+                    color: const Color(0xB3FFFFFF),
+                    borderRadius: BorderRadius.circular(20)),
+                child: Column(children: [
+                  Icon(icone, color: authBleu, size: 32),
+                  const SizedBox(height: 8),
+                  Text(texte,
+                      textAlign: TextAlign.center,
+                      style: _style(13, FontWeight.w600)),
+                ]),
+              ),
             ),
-          ),
+        ]),
+      ],
+    );
+  }
+
+  Widget _carte(BuildContext context) {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.fromLTRB(20, 16, 20, 20),
+      decoration: BoxDecoration(
+        color: const Color(0xE6FFFFFF),
+        borderRadius: BorderRadius.circular(34),
+        boxShadow: const [
+          BoxShadow(
+              color: Color(0x1F0B3A8C), blurRadius: 28, offset: Offset(0, 10))
         ],
       ),
+      child: Column(children: [
+        if (connexionActif == null && Navigator.of(context).canPop())
+          const Align(alignment: Alignment.centerLeft, child: BackButton()),
+        const CircleAvatar(
+            radius: 36,
+            backgroundColor: Color(0xFFEAF1FC),
+            child: Icon(Icons.person, size: 46, color: authBleu)),
+        const SizedBox(height: 14),
+        if (connexionActif != null) ...[
+          OngletsAuth(
+            connexionActif: connexionActif!,
+            onConnexion: onConnexion ?? () {},
+            onInscription: onInscription ?? () {},
+          ),
+          const SizedBox(height: 18),
+        ],
+        enfant,
+      ]),
     );
   }
 }
@@ -277,11 +302,13 @@ class OngletsAuth extends StatelessWidget {
   Widget build(BuildContext context) {
     return Container(
       height: 62,
+      clipBehavior: Clip.antiAlias,
       decoration: BoxDecoration(
         color: const Color(0xFFEAF1FC),
         borderRadius: BorderRadius.circular(31),
       ),
       child: Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           _onglet(
               actif: connexionActif,
@@ -370,40 +397,25 @@ class BoutonPrincipal extends StatelessWidget {
 }
 
 void afficherMessage(BuildContext context, String message) {
-  ScaffoldMessenger.of(context)
-    ..hideCurrentSnackBar()
-    ..showSnackBar(SnackBar(content: Text(message)));
+  MessageApp.info(context, message);
 }
 
 
-/// Photo des mains (assets/images/login_hero.png), fondue sur les bords.
+/// Photo médecin et patient : les fondus sont déjà dans le PNG (transparence).
 class PhotoMainsAuth extends StatelessWidget {
   const PhotoMainsAuth({super.key});
 
   @override
-  Widget build(BuildContext context) {
-    return ShaderMask(
+  Widget build(BuildContext context) => ShaderMask(
       blendMode: BlendMode.dstIn,
-      shaderCallback: (r) => const LinearGradient(
-        colors: [Colors.transparent, Colors.black],
-        stops: [0.0, 0.45],
-      ).createShader(r),
-      child: ShaderMask(
-        blendMode: BlendMode.dstIn,
-        shaderCallback: (r) => const LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          colors: [Colors.transparent, Colors.black],
-          stops: [0.0, 0.3],
-        ).createShader(r),
-        child: Image.asset(
-          authAssetHero,
-          fit: BoxFit.cover,
-          errorBuilder: (_, __, ___) => const SizedBox.shrink(),
-        ),
-      ),
-    );
-  }
+      shaderCallback: (r) => const LinearGradient(colors: [Color(0x00000000), Color(0xFF000000), Color(0xFF000000), Color(0x00000000)], stops: [0, .2, .8, 1]).createShader(r),
+      child: Image.asset(
+        authAssetHero,
+        fit: BoxFit.contain,
+        alignment: Alignment.bottomCenter,
+        filterQuality: FilterQuality.high,
+        errorBuilder: (_, _, _) => const SizedBox.shrink(),
+      ));
 }
 
 /// Cœur lumineux avec pouls (en haut, comme sur la maquette).
@@ -478,12 +490,40 @@ class _FondPainter extends CustomPainter {
 
     // Vague claire
     final claire = Path()
-      ..moveTo(0, h * 0.90)
+      ..moveTo(0, h * 0.87)
       ..cubicTo(w * 0.25, h * 0.84, w * 0.6, h * 0.97, w, h * 0.86)
       ..lineTo(w, h)
       ..lineTo(0, h)
       ..close();
     c.drawPath(claire, Paint()..color = const Color(0x332F7BD6));
+
+    // Vague intermédiaire et pouls terminé par un cœur
+    c.drawPath(
+      Path()
+        ..moveTo(0, h * .91)
+        ..cubicTo(w * .2, h * .97, w * .55, h * .86, w, h * .95)
+        ..lineTo(w, h)
+        ..lineTo(0, h)
+        ..close(),
+      Paint()..color = const Color(0x662F7BD6),
+    );
+    final px = w * .24, py = h * .915;
+    final trait = Paint()..color = Colors.white..style = PaintingStyle.stroke..strokeWidth = 2.2..strokeJoin = StrokeJoin.round;
+    c.drawPath(
+      Path()
+        ..moveTo(px, py)
+        ..relativeLineTo(30, 0)
+        ..relativeLineTo(8, -20)
+        ..relativeLineTo(10, 38)
+        ..relativeLineTo(9, -28)
+        ..relativeLineTo(7, 10)
+        ..relativeLineTo(34, 0)
+        ..relativeCubicTo(-20, -26, 12, -38, 20, -16)
+        ..relativeCubicTo(8, -22, 40, -10, 20, 16)
+        ..relativeLineTo(-20, 20)
+        ..relativeLineTo(-20, -20),
+      trait,
+    );
 
     // Vague foncée
     final fonce = Path()
@@ -522,7 +562,7 @@ class _FondPainter extends CustomPainter {
 
     // Croix claire en bas à gauche
     final croix = Paint()..color = const Color(0x552F7BD6);
-    final cx = w * 0.07, cy = h * 0.93, a = w * 0.028, b = w * 0.075;
+    final cx = w * 0.07, cy = h * 0.93, a = (w * 0.028).clamp(0.0, 14.0), b = (w * 0.075).clamp(0.0, 38.0);
     c.drawRRect(
         RRect.fromRectAndRadius(
             Rect.fromCenter(center: Offset(cx, cy), width: b, height: a * 2),

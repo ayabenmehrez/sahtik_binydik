@@ -4,180 +4,221 @@ import 'explorer_modeles.dart';
 import 'explorer_style.dart';
 import 'explorer_trajet.dart';
 
-/// Une carte par métier : vitrine (pharmacie), carte de cabinet (médecin), visite à domicile (infirmier).
-class CarteEtab extends StatelessWidget {
+/// Carte d'un établissement : même structure pour les trois métiers, couleur et détails propres à chacun.
+class CarteEtab extends StatefulWidget {
   const CarteEtab(this.e, {super.key, this.onTap, this.detaillee = false, this.fleche = true});
   final Etablissement e;
   final VoidCallback? onTap;
   final bool detaillee, fleche;
 
-  static const _indigo = Color(0xFF26337A);
-  static const _sarcelle = Color(0xFF0E7C8C);
+  @override
+  State<CarteEtab> createState() => _CarteEtabState();
+}
+
+class _CarteEtabState extends State<CarteEtab> {
+  bool _survol = false;
+
+  Etablissement get e => widget.e;
+  Color get _c => teinteForte(e.type);
 
   @override
-  Widget build(BuildContext context) => GestureDetector(
-        onTap: onTap,
-        child: Container(
-          clipBehavior: Clip.antiAlias,
-          decoration: BoxDecoration(
-            color: e.type == TypeEtab.infirmier ? const Color(0xFFF2FBFB) : Colors.white,
-            borderRadius: BorderRadius.circular(e.type == TypeEtab.medecin ? 18 : 26),
-            border: Border.all(color: e.type == TypeEtab.infirmier ? const Color(0xFFBFE6E9) : const Color(0xFFE3E9F8)),
-            boxShadow: ombre(0.18, 22),
+  Widget build(BuildContext context) => MouseRegion(
+        cursor: widget.onTap == null ? MouseCursor.defer : SystemMouseCursors.click,
+        onEnter: (_) => setState(() => _survol = true),
+        onExit: (_) => setState(() => _survol = false),
+        child: GestureDetector(
+          onTap: widget.onTap,
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 180),
+            curve: Curves.easeOut,
+            clipBehavior: Clip.antiAlias,
+            transform: Matrix4.translationValues(0, _survol ? -4 : 0, 0),
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(24),
+              border: Border.all(color: _survol ? _c.withValues(alpha: .45) : const Color(0xFFE1E8F6)),
+              boxShadow: [
+                BoxShadow(color: _c.withValues(alpha: _survol ? .22 : .1), blurRadius: _survol ? 34 : 24, offset: const Offset(0, 12)),
+              ],
+            ),
+            child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              _entete(),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
+                child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                  ...switch (e.type) {
+                    TypeEtab.pharmacie => _pharmacie(),
+                    TypeEtab.medecin => _medecin(),
+                    TypeEtab.infirmier => _infirmier(),
+                  },
+                  const SizedBox(height: 14),
+                  _actions(context),
+                ]),
+              ),
+            ]),
           ),
-          child: switch (e.type) {
-            TypeEtab.pharmacie => _pharmacie(context),
-            TypeEtab.medecin => _medecin(context),
-            TypeEtab.infirmier => _infirmier(context),
-          },
         ),
       );
 
-  Widget _texte(String t, {double taille = 13, Color couleur = Palette.doux, FontWeight poids = FontWeight.w600}) =>
-      Text(t, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: taille, color: couleur, fontWeight: poids));
+  Widget _texte(String t, {double taille = 13, Color couleur = Palette.doux, FontWeight poids = FontWeight.w600, int lignes = 1}) =>
+      Text(t, maxLines: lignes, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: taille, color: couleur, fontWeight: poids));
 
-  Widget _rond(IconData i, String aide, Color c, VoidCallback tap) => IconButton.outlined(
-        tooltip: aide,
-        onPressed: tap,
-        icon: Icon(i, size: 20, color: c),
-        style: IconButton.styleFrom(side: BorderSide(color: c.withOpacity(0.25))),
-      );
-
-  Widget _actions(BuildContext context, String principal, Color c) => Row(children: [
-        if (chiffres(e.telephone).isNotEmpty) ...[
-          _rond(Icons.call_outlined, 'Appeler', c, () => lancer(context, 'tel:${e.telephone!.replaceAll(' ', '')}')),
-          const SizedBox(width: 6),
-        ],
-        if (e.surCarte) _rond(Icons.directions_outlined, 'Itinéraire', c, () => lancer(context, 'https://www.google.com/maps/dir/?api=1&destination=${e.lat},${e.lng}')),
-        const SizedBox(width: 10),
-        Expanded(
-          child: FilledButton(
-            onPressed: onTap,
-            style: FilledButton.styleFrom(backgroundColor: c, foregroundColor: Colors.white, minimumSize: const Size(0, 44)),
-            child: Text(principal, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w800)),
-          ),
-        ),
-      ]);
-
-  Widget _pharmacie(BuildContext context) {
-    final services = [
-      if (e.deGarde) (Icons.nightlight_round, 'Garde'),
-      if (e.cnam) (Icons.verified_user_outlined, 'CNAM'),
-      if (e.tpe) (Icons.credit_card, 'TPE'),
-      if (e.pmr) (Icons.accessible, 'PMR'),
-    ];
-    return Padding(
-      padding: const EdgeInsets.all(14),
-      child: Column(mainAxisSize: MainAxisSize.min, children: [
-        Row(children: [
-          PhotoEtab(e, largeur: 84, hauteur: 84, rayon: 18),
-          const SizedBox(width: 14),
-          Expanded(
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              _texte(e.nom, taille: 18, couleur: Palette.texte, poids: FontWeight.w800),
-              _texte([if (e.distanceKm != null) formatDistance(e.distanceKm), e.adresse ?? 'Pharmacie'].join(', ')),
-              const SizedBox(height: 8),
-              ChipEtat(ouvert: e.ouvert, jusqua: e.ouvertJusqua),
-            ]),
-          ),
-        ]),
-        if (services.isNotEmpty) ...[
-          const Divider(height: 20, color: Color(0xFFE8EDF9)),
-          Row(mainAxisAlignment: MainAxisAlignment.spaceAround, children: [
-            for (final s in services)
-              Row(children: [Icon(s.$1, size: 17, color: Palette.bleu), const SizedBox(width: 5), _texte(s.$2, couleur: Palette.texte)]),
-          ]),
-        ],
-        const SizedBox(height: 10),
-        _actions(context, 'Réserver / voir les stocks', Palette.bleu),
-      ]),
-    );
-  }
-
-  Widget _medecin(BuildContext context) {
-    Widget info(String valeur, String label) => Expanded(
-          child: Column(children: [_texte(valeur, taille: 15, couleur: _indigo, poids: FontWeight.w800), _texte(label, taille: 11)]),
-        );
-    return Column(mainAxisSize: MainAxisSize.min, children: [
-      Container(
-        padding: const EdgeInsets.all(14),
-        decoration: const BoxDecoration(gradient: LinearGradient(colors: [_indigo, Color(0xFF4F6DF5)])),
-        child: Row(children: [
-          Container(
-            padding: const EdgeInsets.all(2),
-            decoration: const BoxDecoration(color: Colors.white, shape: BoxShape.circle),
-            child: PhotoEtab(e, largeur: 62, hauteur: 62, rayon: 31),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              _texte(e.nom, taille: 18, couleur: Colors.white, poids: FontWeight.w800),
-              _texte(e.sousTitre ?? 'Médecin', couleur: Colors.white70),
-              const SizedBox(height: 4),
-              Row(children: [
-                Icon(Icons.circle, size: 9, color: e.dispoMaintenant ? const Color(0xFF5CF2A6) : Colors.white38),
-                const SizedBox(width: 6),
-                _texte(e.libelleDispo, taille: 12, couleur: Colors.white),
-              ]),
-            ]),
-          ),
-        ]),
-      ),
+  Widget _entete() {
+    final positif = e.type == TypeEtab.pharmacie ? e.ouvert : e.dispoMaintenant;
+    final etat = e.type == TypeEtab.pharmacie
+        ? (e.ouvert ? (e.ouvertJusqua != null ? 'Ouverte jusqu’à ${e.ouvertJusqua}' : 'Ouverte') : 'Fermée')
+        : e.libelleDispo;
+    final metier = e.type == TypeEtab.medecin ? (e.sousTitre ?? 'Médecin') : libelleType(e.type);
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      Container(height: 6, decoration: BoxDecoration(gradient: degradeType(e.type))),
       Padding(
-        padding: const EdgeInsets.all(12),
-        child: Column(children: [
-          Row(children: [
-            info(e.distanceKm == null ? '–' : formatDistance(e.distanceKm), 'Distance'),
-            info(e.dureeConsultationMin == null ? '–' : '${e.dureeConsultationMin} min', 'Consultation'),
-            info(e.sansRdv ? 'Sans RDV' : 'Sur RDV', 'Accueil'),
+        padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Container(
+              padding: const EdgeInsets.all(2.5),
+              decoration: BoxDecoration(gradient: degradeType(e.type), borderRadius: BorderRadius.circular(22)),
+              child: PhotoEtab(e, largeur: 68, hauteur: 68, rayon: 20),
+            ),
+            const SizedBox(width: 14),
+            Expanded(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                _texte(e.nom, taille: 17.5, couleur: Palette.texte, poids: FontWeight.w800, lignes: 2),
+                const SizedBox(height: 3),
+                _texte(metier, couleur: _c, poids: FontWeight.w700),
+                const SizedBox(height: 5),
+                Row(children: [
+                  Icon(Icons.verified_rounded, size: 14, color: _c),
+                  const SizedBox(width: 5),
+                  Flexible(child: _texte(e.type == TypeEtab.pharmacie ? 'Pharmacien vérifié' : 'Identité vérifiée', taille: 11.5)),
+                ]),
+              ]),
+            ),
           ]),
-          const SizedBox(height: 10),
-          _actions(context, 'Prendre rendez-vous', _indigo),
+          const SizedBox(height: 12),
+          Wrap(spacing: 8, runSpacing: 6, children: [
+            _pastille(Icons.circle, etat, positif ? const Color(0xFF12794A) : const Color(0xFF6B7A99), tailleIcone: 9),
+            if (e.deGarde) _pastille(Icons.nightlight_round, 'De garde', const Color(0xFFA85F00)),
+            if (e.distanceKm != null) _pastille(Icons.place_rounded, formatDistance(e.distanceKm), _c),
+          ]),
         ]),
       ),
     ]);
   }
 
-  Widget _infirmier(BuildContext context) {
-    final d = e.distanceKm, r = e.zoneRayonKm;
-    final couvert = d != null && r != null && d <= r;
-    final c = couvert ? _sarcelle : const Color(0xFFB26A00);
-    return Padding(
-      padding: const EdgeInsets.all(14),
-      child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Row(children: [
-          PhotoEtab(e, largeur: 60, hauteur: 60, rayon: 20),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              _texte(e.nom, taille: 17, couleur: Palette.texte, poids: FontWeight.w800),
-              _texte('Soins à domicile', couleur: _sarcelle),
-              _texte(e.libelleDispo, taille: 12),
-            ]),
-          ),
-          const Icon(Icons.home_work_outlined, color: _sarcelle, size: 28),
+  Widget _pastille(IconData icone, String texte, Color c, {double tailleIcone = 13}) => Container(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+        decoration: BoxDecoration(color: c.withValues(alpha: .1), borderRadius: BorderRadius.circular(20)),
+        child: Row(mainAxisSize: MainAxisSize.min, children: [
+          Icon(icone, size: tailleIcone, color: c),
+          const SizedBox(width: 5),
+          Flexible(child: _texte(texte, taille: 12, couleur: c, poids: FontWeight.w800)),
         ]),
-        if (d != null && r != null && r > 0) ...[
-          const SizedBox(height: 12),
-          _texte(couvert ? 'Cette adresse est dans sa zone (${formatDistance(d)} sur $r km)' : 'Hors de sa zone de $r km (${formatDistance(d)})', taille: 12, couleur: c),
-          const SizedBox(height: 5),
-          LinearProgressIndicator(value: (d / r).clamp(0.0, 1.0).toDouble(), minHeight: 6, color: c, backgroundColor: const Color(0xFFD9EFF1), borderRadius: BorderRadius.circular(4)),
-        ],
-        if (e.soins.isNotEmpty) ...[
-          const SizedBox(height: 10),
-          Wrap(spacing: 6, runSpacing: 4, children: [
-            for (final s in e.soins.take(detaillee ? 4 : 2))
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
-                decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(8), border: Border.all(color: const Color(0xFFBFE6E9))),
-                child: _texte(s.tarif == null ? s.nom : '${s.nom}, ${s.tarif!.toStringAsFixed(0)} DT', taille: 12, couleur: Palette.texte),
-              ),
-          ]),
-        ],
-        const SizedBox(height: 10),
-        _actions(context, 'Demander une visite', _sarcelle),
+      );
+
+  /// Ligne « icône + information ».
+  Widget _info(IconData icone, String texte, {int lignes = 2}) => Row(children: [
+        Container(
+          width: 32,
+          height: 32,
+          decoration: BoxDecoration(color: _c.withValues(alpha: .09), borderRadius: BorderRadius.circular(10)),
+          child: Icon(icone, size: 17, color: _c),
+        ),
+        const SizedBox(width: 10),
+        Expanded(child: _texte(texte, couleur: Palette.texte, lignes: lignes)),
+      ]);
+
+  Widget _etiquette(String texte, [IconData? icone]) => Container(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+        decoration: BoxDecoration(
+          color: _c.withValues(alpha: .07),
+          borderRadius: BorderRadius.circular(10),
+          border: Border.all(color: _c.withValues(alpha: .16)),
+        ),
+        child: Row(mainAxisSize: MainAxisSize.min, children: [
+          if (icone != null) ...[Icon(icone, size: 14, color: _c), const SizedBox(width: 5)],
+          Flexible(child: _texte(texte, taille: 12, couleur: _c, poids: FontWeight.w700)),
+        ]),
+      );
+
+  List<Widget> _etiquettes(List<Widget> l) => l.isEmpty ? const [] : [const SizedBox(height: 12), Wrap(spacing: 6, runSpacing: 6, children: l)];
+
+  List<Widget> _pharmacie() => [
+        _info(Icons.location_on_outlined, e.adresse ?? 'Adresse non communiquée'),
+        ..._etiquettes([
+          if (e.cnam) _etiquette('CNAM', Icons.health_and_safety_outlined),
+          if (e.tpe) _etiquette('Carte bancaire', Icons.credit_card_rounded),
+          if (e.pmr) _etiquette('Accès PMR', Icons.accessible_rounded),
+        ]),
+      ];
+
+  List<Widget> _medecin() => [
+        _info(Icons.location_on_outlined, e.adresse ?? 'Adresse non communiquée'),
+        ..._etiquettes([
+          if (e.dureeConsultationMin != null) _etiquette('${e.dureeConsultationMin} min', Icons.schedule_rounded),
+          _etiquette(e.sansRdv ? 'Sans rendez-vous' : 'Sur rendez-vous', Icons.event_available_rounded),
+          if (e.cnam) _etiquette('CNAM', Icons.health_and_safety_outlined),
+          if (e.tpe) _etiquette('Carte bancaire', Icons.credit_card_rounded),
+        ]),
+      ];
+
+  List<Widget> _infirmier() {
+    final d = e.distanceKm, r = e.zoneRayonKm;
+    final zone = d != null && r != null && r > 0;
+    final couvert = zone && d <= r;
+    return [
+      _info(
+        couvert || !zone ? Icons.home_work_outlined : Icons.wrong_location_outlined,
+        !zone ? 'Soins à domicile' : (couvert ? 'Se déplace chez vous (zone de $r km)' : 'Hors de sa zone de $r km'),
+      ),
+      ..._etiquettes([
+        for (final s in e.soins.take(widget.detaillee ? 4 : 2))
+          _etiquette(s.tarif == null ? s.nom : '${s.nom} · ${s.tarif!.toStringAsFixed(0)} DT', Icons.medical_information_outlined),
       ]),
-    );
+    ];
+  }
+
+  Widget _rond(IconData i, String aide, VoidCallback tap) => IconButton(
+        tooltip: aide,
+        onPressed: tap,
+        constraints: const BoxConstraints.tightFor(width: 46, height: 46),
+        icon: Icon(i, size: 20, color: _c),
+        style: IconButton.styleFrom(
+          backgroundColor: _c.withValues(alpha: .09),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+        ),
+      );
+
+  Widget _actions(BuildContext context) {
+    final (icone, libelle) = switch (e.type) {
+      TypeEtab.pharmacie => (Icons.medication_outlined, 'Voir les stocks'),
+      TypeEtab.medecin => (Icons.calendar_month_rounded, 'Prendre rendez-vous'),
+      TypeEtab.infirmier => (Icons.home_rounded, 'Demander une visite'),
+    };
+    return Row(children: [
+      Expanded(
+        child: FilledButton.icon(
+          onPressed: widget.onTap,
+          icon: Icon(icone, size: 18),
+          label: Text(libelle, maxLines: 1, overflow: TextOverflow.ellipsis),
+          style: FilledButton.styleFrom(
+            backgroundColor: _c,
+            foregroundColor: Colors.white,
+            minimumSize: const Size(0, 46),
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+            textStyle: const TextStyle(fontSize: 14, fontWeight: FontWeight.w800),
+          ),
+        ),
+      ),
+      if (chiffres(e.telephone).isNotEmpty) ...[
+        const SizedBox(width: 8),
+        _rond(Icons.call_outlined, 'Appeler', () => lancer(context, 'tel:${e.telephone!.replaceAll(' ', '')}')),
+      ],
+      if (e.surCarte) ...[
+        const SizedBox(width: 8),
+        _rond(Icons.directions_outlined, 'Itinéraire', () => lancer(context, 'https://www.google.com/maps/dir/?api=1&destination=${e.lat},${e.lng}')),
+      ],
+    ]);
   }
 }
 
@@ -200,72 +241,90 @@ class CarteEtabCompacte extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final c = couleurType(e.type);
     final etat = e.type == TypeEtab.pharmacie
         ? (e.ouvert ? (e.ouvertJusqua != null ? 'Ouverte jusqu’à ${e.ouvertJusqua}' : 'Ouverte') : 'Fermée')
         : e.libelleDispo;
     final positif = e.type == TypeEtab.pharmacie ? e.ouvert : e.dispoMaintenant;
+    final fort = teinteForte(e.type);
+    final infos = [
+      if (trajet != null) (Icons.directions_car_rounded, '${trajet!.minutes} min'),
+      if (trajet != null || e.distanceKm != null) (Icons.place_rounded, formatDistance(trajet?.km ?? e.distanceKm)),
+      if (e.type == TypeEtab.medecin && e.sousTitre != null) (Icons.medical_services_outlined, e.sousTitre!),
+      if (e.deGarde) (Icons.nightlight_round, 'De garde'),
+    ];
     return Material(
-      color: Colors.white.withValues(alpha: .97),
-      elevation: 6,
-      shadowColor: const Color(0x400A2A66),
-      borderRadius: BorderRadius.circular(18),
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(14, 12, 8, 10),
-        child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Container(
-              width: 36,
-              height: 36,
-              decoration: BoxDecoration(color: c.withValues(alpha: .13), borderRadius: BorderRadius.circular(11)),
-              child: Icon(iconeType(e.type), color: c, size: 20),
-            ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text(e.nom, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: Palette.texte)),
-                Text(
-                  [if (e.deGarde) 'De garde', if (e.type == TypeEtab.medecin && e.sousTitre != null) e.sousTitre!, etat].join(', '),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: positif ? const Color(0xFF12794A) : Palette.doux),
+      color: Colors.white,
+      elevation: 12,
+      shadowColor: fort.withValues(alpha: .45),
+      clipBehavior: Clip.antiAlias,
+      borderRadius: BorderRadius.circular(24),
+      child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Ink(
+          decoration: BoxDecoration(gradient: degradeType(e.type)),
+          child: CustomPaint(
+            painter: const TracePouls(),
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(12, 12, 4, 12),
+              child: Row(children: [
+                Container(
+                  padding: const EdgeInsets.all(3),
+                  decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(19)),
+                  child: PhotoEtab(e, largeur: 54, hauteur: 54, rayon: 16),
                 ),
-                Text(
-                  trajet != null
-                      ? '${formatDistance(trajet!.km)}, environ ${trajet!.minutes} min en voiture'
-                      : [if (e.distanceKm != null) 'à ${formatDistance(e.distanceKm)}', if (e.adresse != null) e.adresse!].join(', '),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(fontSize: 12.5, color: Palette.doux),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Text(e.nom, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 16, height: 1.2, fontWeight: FontWeight.w800, color: Colors.white)),
+                    const SizedBox(height: 6),
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
+                      decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(20)),
+                      child: Text(etat, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w800, color: positif ? const Color(0xFF12794A) : Palette.doux)),
+                    ),
+                  ]),
                 ),
+                IconButton(tooltip: 'Fermer', onPressed: onFermer, icon: const Icon(Icons.close_rounded, color: Colors.white)),
               ]),
             ),
-            IconButton(tooltip: 'Fermer', visualDensity: VisualDensity.compact, onPressed: onFermer, icon: const Icon(Icons.close, size: 18, color: Palette.doux)),
-          ]),
-          const SizedBox(height: 8),
-          Wrap(spacing: 6, runSpacing: 6, children: [
-            FilledButton.icon(
-              onPressed: calcul ? null : onItineraire,
-              style: FilledButton.styleFrom(backgroundColor: Palette.bleu, foregroundColor: Colors.white, minimumSize: const Size(0, 40), padding: const EdgeInsets.symmetric(horizontal: 14)),
-              icon: calcul
-                  ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
-                  : const Icon(Icons.directions_outlined, size: 18),
-              label: const Text('Itinéraire'),
-            ),
-            OutlinedButton(
-              onPressed: onOuvrir,
-              style: OutlinedButton.styleFrom(minimumSize: const Size(0, 40), padding: const EdgeInsets.symmetric(horizontal: 14)),
-              child: const Text('Fiche'),
-            ),
-            if (chiffres(e.telephone).isNotEmpty)
-              IconButton.outlined(
-                tooltip: 'Appeler',
-                onPressed: () => lancer(context, 'tel:${e.telephone!.replaceAll(' ', '')}'),
-                icon: const Icon(Icons.call_outlined, size: 18, color: Palette.bleu),
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.all(12),
+          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            Wrap(spacing: 14, runSpacing: 4, children: [
+              for (final (icone, texte) in infos)
+                Row(mainAxisSize: MainAxisSize.min, children: [
+                  Icon(icone, size: 16, color: fort),
+                  const SizedBox(width: 4),
+                  Flexible(child: Text(texte, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w800, color: Palette.texte))),
+                ]),
+            ]),
+            if (e.adresse != null)
+              Padding(
+                padding: const EdgeInsets.only(top: 6),
+                child: Text(e.adresse!, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12.5, color: Palette.doux)),
               ),
+            const SizedBox(height: 10),
+            Row(children: [
+              Expanded(
+                child: FilledButton(
+                  onPressed: onOuvrir,
+                  style: FilledButton.styleFrom(backgroundColor: fort, foregroundColor: Colors.white, minimumSize: const Size(0, 44)),
+                  child: const Text('Voir la fiche'),
+                ),
+              ),
+              const SizedBox(width: 8),
+              IconButton.filledTonal(
+                tooltip: 'Itinéraire',
+                onPressed: calcul ? null : onItineraire,
+                icon: calcul ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2)) : Icon(Icons.directions_rounded, color: fort),
+              ),
+              if (chiffres(e.telephone).isNotEmpty)
+                IconButton.filledTonal(tooltip: 'Appeler', onPressed: () => lancer(context, 'tel:${e.telephone!.replaceAll(' ', '')}'), icon: Icon(Icons.call_rounded, color: fort)),
+            ]),
           ]),
-        ]),
-      ),
+        ),
+      ]),
     );
   }
 }

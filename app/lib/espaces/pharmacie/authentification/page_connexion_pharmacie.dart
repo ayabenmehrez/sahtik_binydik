@@ -1,13 +1,11 @@
 import 'package:material_ui/material_ui.dart';
 
-import '../../../core/connexion.dart';
-import '../../../core/role.dart';
+import '../ecrans/auth/ecran_bienvenue.dart';
 
-/// Page d'authentification de l'espace pharmacie.
+/// Entrée de l'espace pharmacie : les écrans de `ecrans/auth`.
 class PageConnexionPharmacie extends StatelessWidget {
   const PageConnexionPharmacie({super.key});
 
   @override
-  Widget build(BuildContext context) =>
-      const EcranConnexion(roleInitial: RoleUtilisateur.pharmacien);
+  Widget build(BuildContext context) => const EcranBienvenue();
 }

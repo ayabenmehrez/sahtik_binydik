@@ -1,12 +1,11 @@
 import 'package:flutter/foundation.dart' show kIsWeb;
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../theme/theme_pharmacie.dart';
 import '../../widgets/bouton_pharmacie.dart';
 import '../../widgets/champ_pharmacie.dart';
 import '../../widgets/page_auth.dart';
-import '../accueil/ecran_tableau_bord.dart';
 import 'ecran_identite.dart';
 import 'ecran_mot_de_passe_oublie.dart';
 import 'ecran_telecharger_app.dart';
@@ -39,10 +38,10 @@ class _EcranConnexionState extends State<EcranConnexion> {
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(texte)));
   }
 
-  /// Remplace toutes les pages par [page] (retour impossible vers la connexion).
+  /// Ouvre [page] au-dessus de la racine, qui doit rester : elle suit la session.
   void _aller(Widget page) {
     Navigator.of(context).pushAndRemoveUntil(
-        MaterialPageRoute(builder: (_) => page), (r) => false);
+        MaterialPageRoute(builder: (_) => page), (r) => r.isFirst);
   }
 
   Future<void> _connecter() async {
@@ -70,7 +69,8 @@ class _EcranConnexionState extends State<EcranConnexion> {
       if (!mounted) return;
 
       if (role == 'pharmacien') {
-        _aller(const EcranTableauBord());
+        // La racine affiche déjà l'espace pharmacie (voir PorteRole).
+        Navigator.of(context).popUntil((r) => r.isFirst);
       } else if (role == 'client') {
         // Compte pas encore vérifié : l'inscription pro se fait sur mobile.
         if (kIsWeb) {

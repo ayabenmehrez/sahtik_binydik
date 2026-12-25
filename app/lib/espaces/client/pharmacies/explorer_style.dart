@@ -24,6 +24,59 @@ Color couleurType(TypeEtab t) => switch (t) {
       TypeEtab.infirmier => Palette.infirmier,
     };
 
+/// Version soutenue de la couleur d'un métier, lisible en texte et sur les boutons.
+Color teinteForte(TypeEtab t) => switch (t) {
+      TypeEtab.pharmacie => const Color(0xFF0F7A4D),
+      TypeEtab.medecin => const Color(0xFF2A46B8),
+      TypeEtab.infirmier => const Color(0xFF0B7383),
+    };
+
+/// Dégradé des en-têtes de cartes.
+LinearGradient degradeType(TypeEtab t) => LinearGradient(
+      begin: Alignment.topLeft,
+      end: Alignment.bottomRight,
+      colors: switch (t) {
+        TypeEtab.pharmacie => const [Color(0xFF0A5C46), Color(0xFF1C9C69)],
+        TypeEtab.medecin => const [Color(0xFF1B2A72), Color(0xFF4264E0)],
+        TypeEtab.infirmier => const [Color(0xFF075465), Color(0xFF1297A8)],
+      },
+    );
+
+/// Décor santé discret : deux halos et un tracé de pouls.
+class TracePouls extends CustomPainter {
+  const TracePouls({this.opacite = .2});
+  final double opacite;
+
+  @override
+  void paint(Canvas canvas, Size s) {
+    final halo = Paint()..color = Colors.white.withValues(alpha: opacite * .4);
+    canvas.drawCircle(Offset(s.width * .93, s.height * .05), s.height * .7, halo);
+    canvas.drawCircle(Offset(s.width * .72, s.height * 1.15), s.height * .45, halo);
+    final x = s.width, y = s.height * .76;
+    final trace = Path()
+      ..moveTo(x * .46, y)
+      ..lineTo(x * .64, y)
+      ..lineTo(x * .68, y - s.height * .14)
+      ..lineTo(x * .73, y + s.height * .16)
+      ..lineTo(x * .78, y - s.height * .34)
+      ..lineTo(x * .83, y + s.height * .08)
+      ..lineTo(x * .86, y)
+      ..lineTo(x, y);
+    canvas.drawPath(
+      trace,
+      Paint()
+        ..color = Colors.white.withValues(alpha: opacite)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 2
+        ..strokeJoin = StrokeJoin.round
+        ..strokeCap = StrokeCap.round,
+    );
+  }
+
+  @override
+  bool shouldRepaint(covariant TracePouls old) => old.opacite != opacite;
+}
+
 IconData iconeType(TypeEtab t) => switch (t) {
       TypeEtab.pharmacie => Icons.local_pharmacy,
       TypeEtab.medecin => Icons.medical_services,
@@ -245,3 +298,35 @@ class Section extends StatelessWidget {
 }
 
 
+
+/// Étapes numérotées, reliées par un fil.
+class Etapes extends StatelessWidget {
+  const Etapes(this.textes, {super.key});
+  final List<String> textes;
+
+  @override
+  Widget build(BuildContext context) => Column(children: [
+        for (final (i, t) in textes.indexed)
+          IntrinsicHeight(
+            child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              Column(children: [
+                Container(
+                  width: 34,
+                  height: 34,
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(color: const [Color(0xFF1548B8), Color(0xFFB26A00), Color(0xFF0E7C8C), Color(0xFF6B4FD8)][i % 4], shape: BoxShape.circle),
+                  child: Text('${i + 1}', style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800)),
+                ),
+                if (i < textes.length - 1) Expanded(child: Container(width: 2, color: const Color(0xFFD7E1F1))),
+              ]),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Padding(
+                  padding: EdgeInsets.only(top: 7, bottom: i < textes.length - 1 ? 20 : 0),
+                  child: Text(t, style: const TextStyle(height: 1.45, fontWeight: FontWeight.w600, color: Palette.texte)),
+                ),
+              ),
+            ]),
+          ),
+      ]);
+}

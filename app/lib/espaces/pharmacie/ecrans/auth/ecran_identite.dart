@@ -1,6 +1,7 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../../pharmacie_accueil.dart';
 import '../../theme/theme_pharmacie.dart';
 import '../../widgets/bouton_pharmacie.dart';
 import '../../widgets/champ_pharmacie.dart';
@@ -89,7 +90,10 @@ class _EcranIdentiteState extends State<EcranIdentite> {
       final code = (res.data is Map ? res.data['code'] : null) as String?;
       if (code == 'ok') {
         _message('Identité vérifiée : votre compte est pharmacien.');
-        // TODO : naviguer vers la création de la pharmacie / tableau de bord.
+        if (!mounted) return;
+        Navigator.of(context).pushAndRemoveUntil(
+            MaterialPageRoute(builder: (_) => const PharmacieAccueil()),
+            (r) => r.isFirst);
       } else {
         _message(_traduire(code ?? 'inconnu'));
       }

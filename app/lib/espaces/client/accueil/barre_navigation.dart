@@ -127,9 +127,9 @@ class _Menu extends StatelessWidget {
           curve: Curves.easeOut,
           height: 42,
           padding: EdgeInsets.symmetric(horizontal: libelles ? 13 : 14),
-          decoration: BoxDecoration(color: actif ? Teintes.cobalt : Teintes.cobalt.withValues(alpha: 0), borderRadius: BorderRadius.circular(17)),
+          decoration: BoxDecoration(gradient: actif ? const LinearGradient(colors: [Teintes.cobaltFonce, Color(0xFF2F6BE0)]) : null, boxShadow: actif ? const [BoxShadow(color: Color(0x551548B8), blurRadius: 12, offset: Offset(0, 5))] : null, borderRadius: BorderRadius.circular(17)),
           child: Row(mainAxisSize: MainAxisSize.min, children: [
-            Icon(actif ? pleine : icone, size: 19, color: couleur),
+            Icon(actif ? pleine : icone, size: 19, color: actif ? couleur : accentDe(icone)),
             if (libelles || actif) ...[
               const SizedBox(width: 7),
               Text(titre, style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700, color: couleur)),

@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../theme/theme_pharmacie.dart';
 import 'fond_vagues.dart';
@@ -12,7 +12,7 @@ class PageAuth extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
+    return Theme(data: themePharmacie(), child: Scaffold(
       backgroundColor: Colors.transparent,
       body: FondVagues(
         child: SafeArea(
@@ -42,6 +42,6 @@ class PageAuth extends StatelessWidget {
           ),
         ),
       ),
-    );
+    ));
   }
 }

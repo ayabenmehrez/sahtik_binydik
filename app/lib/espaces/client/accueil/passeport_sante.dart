@@ -145,19 +145,28 @@ class PasseportSante extends StatelessWidget {
     );
   }
 
-  Widget _ligne(Acces a) => InkWell(
-        borderRadius: BorderRadius.circular(12),
+  Widget _ligne(Acces a) => Padding(
+        padding: const EdgeInsets.only(bottom: 8),
+        child: Ink(
+        decoration: BoxDecoration(color: Color.alphaBlend(accentDe(a.icone).withValues(alpha: .06), Colors.white), borderRadius: BorderRadius.circular(18), border: Border.all(color: accentDe(a.icone).withValues(alpha: .22))),
+        child: InkWell(
+        borderRadius: BorderRadius.circular(18),
         onTap: a.onTap,
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 10),
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
           child: Row(children: [
-            Icon(a.icone, size: 20, color: Teintes.cobalt),
+            Container(
+              width: 38,
+              height: 38,
+              decoration: BoxDecoration(borderRadius: BorderRadius.circular(13), gradient: LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [accentDe(a.icone), accentDe(a.icone)])),
+              child: Icon(a.icone, color: Colors.white, size: 20),
+            ),
             const SizedBox(width: 12),
             Expanded(child: Text(a.titre, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600, color: Teintes.encre))),
             const Icon(Icons.chevron_right, size: 18, color: Color(0xFF8A9BB8)),
           ]),
         ),
-      );
+      )));
 }
 
 /// Appel du SAMU, dans le bandeau du téléphone et de la tablette.

@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../models/donnees_accueil.dart';
@@ -8,7 +8,6 @@ import '../../models/depot_accueil.dart';
 import '../../theme/theme_pharmacie.dart';
 import '../../widgets/elements_pastel.dart';
 import '../../widgets/graphique_courbe.dart';
-import '../auth/ecran_bienvenue.dart';
 import '../reservations/ecran_detail_reservation.dart';
 import '../reservations/kanban_reservations.dart';
 import '../stock/ecran_stock.dart';
@@ -48,13 +47,11 @@ Pastel _couleurAlerte(String niveau) => switch (niveau) {
       _ => Pastel.turquoise,
     };
 
-/// Déconnexion puis retour à l'écran de bienvenue.
+/// Déconnexion : la racine réaffiche alors l'accueil visiteur.
 Future<void> _deconnecter(BuildContext context) async {
+  final navigateur = Navigator.of(context);
   await Supabase.instance.client.auth.signOut();
-  if (context.mounted) {
-    Navigator.of(context).pushAndRemoveUntil(
-        MaterialPageRoute(builder: (_) => const EcranBienvenue()), (r) => false);
-  }
+  navigateur.popUntil((r) => r.isFirst);
 }
 
 /// Tableau de bord Pharmacie (données factices pour l'instant).

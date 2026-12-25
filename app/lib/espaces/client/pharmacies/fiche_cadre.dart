@@ -1,3 +1,4 @@
+import '../accueil/style_accueil.dart' show accentDe;
 import 'package:material_ui/material_ui.dart';
 
 import '../sante_rendez_vous/depot_sante.dart' show Position2, lirePosition;
@@ -5,63 +6,229 @@ import 'explorer_modeles.dart';
 import 'explorer_style.dart';
 import 'explorer_trajet.dart';
 
-/// Deux colonnes sur PC, une seule sur téléphone avec les actions en bas.
+/// Une information clé affichée sous la bannière.
+typedef Repere = ({IconData icone, String valeur, String libelle});
+
+/// Bannière en haut, repères clés, puis deux colonnes sur PC (actions à gauche) ; sur téléphone les actions restent en bas.
 class FicheCadre extends StatelessWidget {
-  const FicheCadre({super.key, required this.etab, required this.couleur, required this.identite, required this.blocs, required this.action, required this.onAction});
+  const FicheCadre({super.key, required this.etab, required this.couleur, required this.identite, required this.blocs, required this.action, required this.onAction, this.reperes = const []});
   final Etablissement etab;
   final Color couleur;
   final Widget identite;
   final List<Widget> blocs;
+  final List<Repere> reperes;
   final String action;
   final VoidCallback onAction;
 
-  Widget _actions(BuildContext context) {
-    final tel = etab.telephone?.replaceAll(' ', '');
+  Widget _principal() => FilledButton.icon(
+        onPressed: onAction,
+        icon: Icon(etab.type == TypeEtab.pharmacie ? Icons.medication_outlined : (etab.type == TypeEtab.medecin ? Icons.calendar_month_rounded : Icons.home_rounded), size: 20),
+        label: Text(action, textAlign: TextAlign.center),
+        style: FilledButton.styleFrom(
+          backgroundColor: couleur,
+          foregroundColor: Colors.white,
+          minimumSize: const Size(0, 54),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+          textStyle: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800),
+        ),
+      );
+
+  List<(IconData, String, String)> get _contacts {
+    final tel = etab.telephone?.replaceAll(' ', '') ?? '';
     var wa = chiffres(etab.whatsapp);
     if (wa.length == 8) wa = '216$wa';
-    Widget rond(IconData i, String aide, String url) => Padding(
-          padding: const EdgeInsets.only(right: 8),
-          child: IconButton.outlined(tooltip: aide, onPressed: () => lancer(context, url), icon: Icon(i, color: couleur)),
-        );
-    return Row(children: [
-      if (tel != null && tel.isNotEmpty) rond(Icons.call_outlined, 'Appeler', 'tel:$tel'),
-      if (wa.isNotEmpty) rond(Icons.chat_outlined, 'WhatsApp', 'https://wa.me/$wa'),
-      if (etab.surCarte) rond(Icons.directions_outlined, 'Itinéraire', 'https://www.google.com/maps/dir/?api=1&destination=${etab.lat},${etab.lng}'),
-      Expanded(
-        child: FilledButton(
-          onPressed: onAction,
-          style: FilledButton.styleFrom(backgroundColor: couleur, foregroundColor: Colors.white, minimumSize: const Size(0, 52)),
-          child: Text(action, textAlign: TextAlign.center, style: const TextStyle(fontWeight: FontWeight.w800)),
+    return [
+      if (tel.isNotEmpty) (Icons.call_outlined, 'Appeler', 'tel:$tel'),
+      if (wa.isNotEmpty) (Icons.chat_outlined, 'WhatsApp', 'https://wa.me/$wa'),
+      if (etab.surCarte) (Icons.directions_outlined, 'Itinéraire', 'https://www.google.com/maps/dir/?api=1&destination=${etab.lat},${etab.lng}'),
+    ];
+  }
+
+  Widget _barreBas(BuildContext context) => Row(children: [
+        for (final (icone, aide, url) in _contacts)
+          Padding(
+            padding: const EdgeInsets.only(right: 8),
+            child: IconButton(
+              tooltip: aide,
+              onPressed: () => lancer(context, url),
+              constraints: const BoxConstraints.tightFor(width: 50, height: 50),
+              icon: Icon(icone, color: couleur),
+              style: IconButton.styleFrom(backgroundColor: couleur.withValues(alpha: .09), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16))),
+            ),
+          ),
+        Expanded(child: _principal()),
+      ]);
+
+  Widget _panneau(BuildContext context) => Container(
+        padding: const EdgeInsets.all(18),
+        decoration: _carte(),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          _principal(),
+          if (_contacts.isNotEmpty) ...[
+            const SizedBox(height: 12),
+            Row(children: [
+              for (final (i, (icone, libelle, url)) in _contacts.indexed) ...[
+                if (i > 0) const SizedBox(width: 10),
+                Expanded(
+                  child: Material(
+                    color: couleur.withValues(alpha: .08),
+                    borderRadius: BorderRadius.circular(16),
+                    clipBehavior: Clip.antiAlias,
+                    child: InkWell(
+                      onTap: () => lancer(context, url),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 4),
+                        child: Column(children: [
+                          Icon(icone, color: couleur, size: 22),
+                          const SizedBox(height: 5),
+                          Text(libelle, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: couleur)),
+                        ]),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ]),
+          ],
+          if (etab.surCarte) LigneTrajet(etab),
+        ]),
+      );
+
+  Widget _reperes(double largeur) {
+    final colonnes = largeur >= 640 ? reperes.length : 2;
+    final l = (largeur - 12 * (colonnes - 1)) / colonnes;
+    return Wrap(spacing: 12, runSpacing: 12, children: [
+      for (final (i, r) in reperes.indexed)
+        Container(
+          width: l,
+          padding: const EdgeInsets.all(14),
+          decoration: BoxDecoration(color: Color.alphaBlend(const [Color(0xFF1548B8), Color(0xFFB26A00), Color(0xFF0E7C8C), Color(0xFF6B4FD8)][i % 4].withValues(alpha: .06), Colors.white), borderRadius: BorderRadius.circular(18), border: Border.all(color: const [Color(0xFF1548B8), Color(0xFFB26A00), Color(0xFF0E7C8C), Color(0xFF6B4FD8)][i % 4].withValues(alpha: .22))),
+          child: Row(children: [
+            Container(
+              width: 40,
+              height: 40,
+              decoration: BoxDecoration(color: const [Color(0xFF1548B8), Color(0xFFB26A00), Color(0xFF0E7C8C), Color(0xFF6B4FD8)][i % 4], shape: BoxShape.circle),
+              child: Icon(r.icone, color: Colors.white, size: 20),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text(r.valeur, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 14.5, fontWeight: FontWeight.w800, color: Palette.texte)),
+                Text(r.libelle, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 11.5, color: Palette.doux)),
+              ]),
+            ),
+          ]),
         ),
-      ),
     ]);
   }
 
   @override
   Widget build(BuildContext context) => LayoutBuilder(builder: (context, c) {
         final large = c.maxWidth >= 900;
+        final marge = large ? 28.0 : 14.0;
+        final utile = c.maxWidth - 2 * marge > 1100 ? 1100.0 : c.maxWidth - 2 * marge;
         final contenu = Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: blocs);
         return Scaffold(
           backgroundColor: const Color(0xFFF1F4FB),
           appBar: AppBar(backgroundColor: const Color(0xFFF1F4FB), foregroundColor: Palette.texte, elevation: 0, title: Text(libelleType(etab.type))),
-          bottomNavigationBar: large ? null : Material(color: Colors.white, child: SafeArea(child: Padding(padding: const EdgeInsets.all(12), child: _actions(context)))),
+          bottomNavigationBar: large ? null : Material(color: Colors.white, elevation: 8, child: SafeArea(child: Padding(padding: const EdgeInsets.all(12), child: _barreBas(context)))),
           body: SingleChildScrollView(
-            padding: EdgeInsets.all(large ? 28 : 14),
+            padding: EdgeInsets.all(marge),
             child: Center(
               child: ConstrainedBox(
                 constraints: const BoxConstraints(maxWidth: 1100),
-                child: large
-                    ? Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                        SizedBox(width: 400, child: Column(children: [identite, if (etab.surCarte) LigneTrajet(etab), const SizedBox(height: 16), _actions(context)])),
-                        const SizedBox(width: 24),
-                        Expanded(child: contenu),
-                      ])
-                    : Column(children: [identite, if (etab.surCarte) LigneTrajet(etab), const SizedBox(height: 14), contenu]),
+                child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                  identite,
+                  if (reperes.isNotEmpty) ...[const SizedBox(height: 14), _reperes(utile)],
+                  const SizedBox(height: 14),
+                  if (large)
+                    Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      Expanded(child: contenu),
+                      const SizedBox(width: 18),
+                      SizedBox(width: 340, child: _panneau(context)),
+                    ])
+                  else ...[
+                    if (etab.surCarte) LigneTrajet(etab),
+                    if (etab.surCarte) const SizedBox(height: 14),
+                    contenu,
+                  ],
+                ]),
               ),
             ),
           ),
         );
       });
+}
+
+BoxDecoration _carte() => BoxDecoration(
+      color: Colors.white,
+      borderRadius: BorderRadius.circular(22),
+      border: Border.all(color: const Color(0xFFE3E9F8)),
+      boxShadow: const [BoxShadow(color: Color(0x120A2A66), blurRadius: 24, offset: Offset(0, 10))],
+    );
+
+/// Bannière d'identité : photo, nom, métier, vérification et état.
+class BanniereFiche extends StatelessWidget {
+  const BanniereFiche({super.key, required this.etab, required this.metier, required this.pastilles});
+  final Etablissement etab;
+  final String metier;
+  final List<Widget> pastilles;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(builder: (context, c) {
+        final large = c.maxWidth >= 620;
+        final pharmacie = etab.type == TypeEtab.pharmacie;
+        final portrait = Container(
+          padding: const EdgeInsets.all(4),
+          decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(pharmacie ? 24 : 70)),
+          child: PhotoEtab(etab, largeur: pharmacie && large ? 210 : 112, hauteur: pharmacie && large ? 140 : 112, rayon: pharmacie ? 20 : 56),
+        );
+        final textes = Column(crossAxisAlignment: large ? CrossAxisAlignment.start : CrossAxisAlignment.center, children: [
+          Text(etab.nom, textAlign: large ? TextAlign.start : TextAlign.center, style: TextStyle(fontSize: large ? 30 : 23, height: 1.2, fontWeight: FontWeight.w900, color: Colors.white)),
+          const SizedBox(height: 4),
+          Text(metier, textAlign: large ? TextAlign.start : TextAlign.center, style: TextStyle(fontSize: 14.5, color: Colors.white.withValues(alpha: .86))),
+          const SizedBox(height: 8),
+          BadgeVerifie(etab.type, couleur: Colors.white),
+          const SizedBox(height: 12),
+          Wrap(spacing: 8, runSpacing: 8, alignment: large ? WrapAlignment.start : WrapAlignment.center, children: pastilles),
+        ]);
+        return Container(
+          clipBehavior: Clip.antiAlias,
+          decoration: BoxDecoration(
+            gradient: degradeType(etab.type),
+            borderRadius: BorderRadius.circular(28),
+            boxShadow: [BoxShadow(color: teinteForte(etab.type).withValues(alpha: .28), blurRadius: 30, offset: const Offset(0, 14))],
+          ),
+          child: CustomPaint(
+            painter: const TracePouls(),
+            child: Padding(
+              padding: EdgeInsets.all(large ? 26 : 20),
+              child: large
+                  ? Row(children: [portrait, const SizedBox(width: 24), Expanded(child: textes)])
+                  : Column(children: [portrait, const SizedBox(height: 14), textes]),
+            ),
+          ),
+        );
+      });
+}
+
+/// Pastille blanche de la bannière.
+class PastilleFiche extends StatelessWidget {
+  const PastilleFiche(this.texte, this.icone, this.couleur, {super.key});
+  final String texte;
+  final IconData icone;
+  final Color couleur;
+
+  @override
+  Widget build(BuildContext context) => Container(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+        decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(20)),
+        child: Row(mainAxisSize: MainAxisSize.min, children: [
+          Icon(icone, size: 15, color: couleur),
+          const SizedBox(width: 6),
+          Flexible(child: Text(texte, style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w800, color: couleur))),
+        ]),
+      );
 }
 
 /// Distance et temps en voiture depuis la position de l'appareil (cahier §4.3).
@@ -110,18 +277,30 @@ class _LigneTrajetState extends State<LigneTrajet> {
 }
 
 class Bloc extends StatelessWidget {
-  const Bloc(this.titre, this.child, {super.key});
+  const Bloc(this.titre, this.child, {super.key, this.icone});
   final String titre;
   final Widget child;
+  final IconData? icone;
 
   @override
   Widget build(BuildContext context) => Container(
         margin: const EdgeInsets.only(bottom: 14),
         padding: const EdgeInsets.all(20),
-        decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(22), border: Border.all(color: const Color(0xFFE3E9F8))),
+        decoration: _carte(),
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          Text(titre, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800, color: Palette.texte)),
-          const SizedBox(height: 14),
+          Row(children: [
+            if (icone != null) ...[
+              Container(
+                width: 38,
+                height: 38,
+                decoration: BoxDecoration(color: accentDe(icone!), shape: BoxShape.circle),
+                child: Icon(icone, size: 19, color: Colors.white),
+              ),
+              const SizedBox(width: 12),
+            ],
+            Expanded(child: Text(titre, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800, color: Palette.texte))),
+          ]),
+          const Divider(height: 28, color: Color(0xFFE3E9F8)),
           child,
         ]),
       );

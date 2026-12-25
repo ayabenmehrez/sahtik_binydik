@@ -1,31 +1,7 @@
 // Aperçu autonome de l'espace Pharmacie : ne touche pas main.dart.
 // Lancer depuis le dossier app/ :
 //   flutter run -d chrome -t lib/espaces/pharmacie/apercu_pharmacie.dart --dart-define-from-file=dart_defines.json
-import 'package:flutter/material.dart';
-import 'package:supabase_flutter/supabase_flutter.dart';
+import '../../core/lancer_espace.dart';
+import 'authentification/page_connexion_pharmacie.dart';
 
-import 'ecrans/auth/ecran_bienvenue.dart';
-import 'theme/theme_pharmacie.dart';
-
-Future<void> main() async {
-  WidgetsFlutterBinding.ensureInitialized();
-  await Supabase.initialize(
-    url: const String.fromEnvironment('SUPABASE_URL'),
-    anonKey: const String.fromEnvironment('SUPABASE_ANON_KEY'),
-  );
-  runApp(const ApercuPharmacie());
-}
-
-class ApercuPharmacie extends StatelessWidget {
-  const ApercuPharmacie({super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    return MaterialApp(
-      debugShowCheckedModeBanner: false,
-      title: 'PharmaConnect',
-      theme: themePharmacie(),
-      home: const EcranBienvenue(),
-    );
-  }
-}
+Future<void> main() => lancerEspace(const PageConnexionPharmacie());

@@ -263,38 +263,60 @@ class PageParametres extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return PageElegante(
-      largeur: 680,
+      largeur: 860,
       titre: 'Paramètres',
       // Contexte sous le thème de la page, pour que les fenêtres aient le même style
       child: Builder(builder: (context) => ListView(
         padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
-        children: [
-          GroupeMenu(titre: 'Compte', lignes: [
-            LigneMenu(
-              icone: Icons.person_outline,
-              titre: 'Mes informations',
-              detail: 'Nom, téléphone, WhatsApp, langue',
-              onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const PageModifierProfil())),
-            ),
-            LigneMenu(icone: Icons.lock_outline, titre: 'Changer le mot de passe', onTap: () => _motDePasse(context)),
-          ]),
-          const SizedBox(height: 22),
-          GroupeMenu(titre: 'Confidentialité', lignes: [
-            LigneMenu(
-              icone: Icons.health_and_safety_outlined,
-              titre: 'Accord sur mes données de santé',
-              detail: 'Nécessaire pour le dossier médical et l’assistant',
-              onTap: () => _consentement(context),
-            ),
-          ]),
-          const SizedBox(height: 22),
-          GroupeMenu(lignes: [
-            LigneMenu(icone: Icons.logout, titre: 'Se déconnecter', onTap: () => _deconnecter(context)),
-            LigneMenu(icone: Icons.delete_outline, titre: 'Supprimer mon compte', couleur: Teintes.urgence, onTap: () => _supprimerCompte(context)),
-          ]),
-        ],
+        children: [_contenu(context)],
       )),
     );
+  }
+
+  Widget _contenu(BuildContext context) {
+    final u = db.auth.currentUser;
+    final identifiant = u?.email?.isNotEmpty == true ? u!.email! : (u?.phone ?? '');
+    Widget groupe(String titre, List<Widget> lignes) => GroupeMenu(titre: titre, lignes: lignes);
+    final compte = groupe('Compte', [
+      LigneMenu(icone: Icons.person_outline, titre: 'Mes informations', detail: 'Nom, téléphone, WhatsApp, langue',
+          onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const PageModifierProfil()))),
+      LigneMenu(icone: Icons.lock_outline, titre: 'Changer le mot de passe', detail: 'Protégez l’accès à votre compte', onTap: () => _motDePasse(context)),
+    ]);
+    final prive = groupe('Confidentialité', [
+      LigneMenu(icone: Icons.health_and_safety_outlined, titre: 'Accord sur mes données de santé', detail: 'Nécessaire pour le dossier médical et l’assistant', onTap: () => _consentement(context)),
+    ]);
+    return LayoutBuilder(builder: (context, c) => Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          Container(
+            padding: const EdgeInsets.all(18),
+            decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(22), border: Border.all(color: Teintes.filet)),
+            child: Row(children: [
+              const CircleAvatar(radius: 26, backgroundColor: Teintes.cobalt, child: Icon(Icons.person, color: Colors.white, size: 28)),
+              const SizedBox(width: 14),
+              Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                const Text('Connecté en tant que', style: TextStyle(fontSize: 12.5, color: Teintes.encreDouce)),
+                Text(identifiant, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: Teintes.encre)),
+              ])),
+            ]),
+          ),
+          const SizedBox(height: 20),
+          if (c.maxWidth >= 700)
+            Row(crossAxisAlignment: CrossAxisAlignment.start, children: [Expanded(child: compte), const SizedBox(width: 16), Expanded(child: prive)])
+          else ...[compte, const SizedBox(height: 20), prive],
+          const SizedBox(height: 28),
+          OutlinedButton.icon(
+            onPressed: () => _deconnecter(context),
+            style: OutlinedButton.styleFrom(minimumSize: const Size(0, 52), backgroundColor: Colors.white, foregroundColor: Teintes.cobalt),
+            icon: const Icon(Icons.logout),
+            label: const Text('Se déconnecter'),
+          ),
+          const SizedBox(height: 8),
+          TextButton.icon(
+            onPressed: () => _supprimerCompte(context),
+            style: TextButton.styleFrom(foregroundColor: Teintes.urgence),
+            icon: const Icon(Icons.delete_outline, size: 18),
+            label: const Text('Supprimer mon compte'),
+          ),
+        ]));
   }
 }
 

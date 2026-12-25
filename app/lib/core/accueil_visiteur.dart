@@ -50,12 +50,17 @@ class _AccueilVisiteurState extends State<AccueilVisiteur> {
 
   bool _versInscription = false;
 
-  void _connexion({bool inscription = false, RoleUtilisateur? role}) {
-    Navigator.of(context).push(PageRouteBuilder(
+  void _connexion(
+      {bool inscription = false, RoleUtilisateur? role, bool remplacer = false}) {
+    final route = PageRouteBuilder(
       transitionDuration: const Duration(milliseconds: 450),
       pageBuilder: (_, _, _) => switch (role) {
         RoleUtilisateur.client => Stack(children: [
-            inscription ? const PageInscriptionClient() : const PageConnexionClient(),
+            inscription
+                ? PageInscriptionClient(
+                    surConnexion: () => _connexion(
+                        role: RoleUtilisateur.client, remplacer: true))
+                : const PageConnexionClient(),
             const SafeArea(child: Material(type: MaterialType.transparency, child: BackButton())),
           ]),
         RoleUtilisateur.pharmacien => const PageConnexionPharmacie(),
@@ -71,7 +76,9 @@ class _AccueilVisiteurState extends State<AccueilVisiteur> {
           child: enfant,
         ),
       ),
-    ));
+    );
+    final navigateur = Navigator.of(context);
+    remplacer ? navigateur.pushReplacement(route) : navigateur.push(route);
   }
 
   /// « Se connecter » : montre les quatre espaces ; chaque « Accès » ouvre sa connexion.

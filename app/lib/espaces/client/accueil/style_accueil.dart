@@ -154,3 +154,11 @@ class _Courbes extends CustomPainter {
   @override
   bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
 }
+
+/// Couleur d'une rubrique, les mêmes teintes que « Mon suivi ».
+Color accentDe(IconData i) {
+  if ([Icons.notifications_active_outlined, Icons.map_outlined, Icons.lock_outline, Icons.schedule_rounded].contains(i)) return const Color(0xFFB26A00);
+  if ([Icons.history, Icons.auto_awesome_outlined, Icons.health_and_safety_outlined, Icons.place_outlined].contains(i)) return const Color(0xFF0E7C8C);
+  if ([Icons.settings_outlined, Icons.document_scanner_outlined, Icons.person_outline, Icons.info_outline].contains(i)) return const Color(0xFF6B4FD8);
+  return const Color(0xFF1548B8);
+}
