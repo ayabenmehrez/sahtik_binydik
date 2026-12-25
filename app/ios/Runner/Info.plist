@@ -5,7 +5,11 @@
 	<key>CADisableMinimumFrameDurationOnPhone</key>
 	<true/>
 	<key>NSPhotoLibraryUsageDescription</key>
-<string>Choisir le logo et la photo de la pharmacie.</string>
+		<string>Choisir le logo et la photo de la pharmacie.</string>
+		<key>NSLocationWhenInUseUsageDescription</key>
+<string>Placer votre pharmacie sur la carte.</string>
+	<key>NSCameraUsageDescription</key>
+	<string>Scanner le code-barres des médicaments.</string>	
 	<key>CFBundleDevelopmentRegion</key>
 	<string>$(DEVELOPMENT_LANGUAGE)</string>
 	<key>CFBundleDisplayName</key>
@@ -45,6 +49,8 @@
 					<string>$(PRODUCT_MODULE_NAME).SceneDelegate</string>
 					<key>UISceneStoryboardFile</key>
 					<string>Main</string>
+					<key>NSCameraUsageDescription</key>
+<string>Scanner le code-barres des médicaments.</string>
 				</dict>
 			</array>
 		</dict>

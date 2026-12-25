@@ -1,9 +1,10 @@
 import 'package:flutter/material.dart';
 
 import '../theme/theme_pharmacie.dart';
-import 'fond_vagues.dart';
+import 'cadre_pharmacie.dart';
 
-/// Cadre commun des écrans d'authentification : fond, marges, largeur max (Web).
+/// Cadre des écrans d'authentification (identité, mot de passe oublié,
+/// vérification du code, inscription) : reprend le style de la bienvenue.
 class PageAuth extends StatelessWidget {
   const PageAuth({super.key, required this.child, this.retour = false});
 
@@ -12,35 +13,12 @@ class PageAuth extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: Colors.transparent,
-      body: FondVagues(
-        child: SafeArea(
-          child: Column(
-            children: [
-              if (retour)
-                Align(
-                  alignment: Alignment.centerLeft,
-                  child: IconButton(
-                    icon: const Icon(Icons.arrow_back_rounded,
-                        color: CouleursPharmacie.texte),
-                    onPressed: () => Navigator.of(context).maybePop(),
-                  ),
-                ),
-              Expanded(
-                child: Center(
-                  child: SingleChildScrollView(
-                    padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 16),
-                    child: ConstrainedBox(
-                      constraints: const BoxConstraints(maxWidth: 440),
-                      child: child,
-                    ),
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ),
+    return Theme(
+      data: themePharmacie(),
+      child: CadrePharmacie(
+        formulaire: true,
+        retour: retour,
+        carte: CarteAccueil(child: child),
       ),
     );
   }

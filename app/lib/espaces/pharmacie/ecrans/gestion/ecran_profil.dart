@@ -6,6 +6,8 @@ import 'package:image_picker/image_picker.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import 'ecran_parametres_profil.dart';
+
 SupabaseClient get _db => Supabase.instance.client;
 const _vert = Color(0xFF0B8A6F);
 const _clair = Color(0xFFE3F4EF);
@@ -259,6 +261,12 @@ class _EcranProfilState extends State<EcranProfil> {
         ),
       );
 
+  Future<void> _ouvrirParametres() async {
+    await Navigator.of(context).push(MaterialPageRoute(
+        builder: (_) => const EcranParametresProfil()));
+    if (mounted) await _charger(); // relit les valeurs modifiées
+  }
+
   Widget _entete() {
     final logo = _p!['logo_url'] as String?;
     final couverture = _p!['couverture_url'] as String?;
@@ -324,9 +332,20 @@ class _EcranProfilState extends State<EcranProfil> {
           padding: const EdgeInsets.fromLTRB(20, 12, 20, 20),
           child:
               Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text(_p!['nom'] as String,
-                style:
-                    const TextStyle(fontSize: 22, fontWeight: FontWeight.w800)),
+            Row(children: [
+              Expanded(
+                child: Text(_p!['nom'] as String,
+                    style: const TextStyle(
+                        fontSize: 22, fontWeight: FontWeight.w800)),
+              ),
+              IconButton.filledTonal(
+                tooltip: 'Paramètres du profil',
+                style: IconButton.styleFrom(
+                    backgroundColor: _clair, foregroundColor: _vert),
+                icon: const Icon(Icons.manage_accounts_rounded),
+                onPressed: _ouvrirParametres,
+              ),
+            ]),
             const Text('Soigner aujourd’hui, prendre soin demain ♡',
                 style: TextStyle(fontStyle: FontStyle.italic)),
             const SizedBox(height: 8),
