@@ -97,9 +97,6 @@ class _GrandEcran extends StatelessWidget {
                           _Marque(1.2),
                           SizedBox(height: 30),
                           _Titre(1.4),
-                          SizedBox(height: 28),
-                          SizedBox(
-                              width: 270, child: _EtiquettesEmpilees()),
                         ],
                       ),
                     ),
@@ -230,7 +227,7 @@ class _Telephone extends StatelessWidget {
         constraints:
             BoxConstraints(minHeight: hauteur, minWidth: largeur),
         child: CustomPaint(
-          painter: const _PeintreVagues(),
+          painter: const _PeintreVagues(seulementBas: true),
           child: Center(
             child: SizedBox(
               width: w,
@@ -239,7 +236,7 @@ class _Telephone extends StatelessWidget {
                   SizedBox(
                     width: w,
                     child: Stack(
-                      // La photo ne doit pas passer sous les étiquettes.
+                      // La photo ne doit pas passer sous le texte.
                       clipBehavior: Clip.none,
                       children: [
                         Positioned(
@@ -249,7 +246,7 @@ class _Telephone extends StatelessWidget {
                           child: const _Photo(),
                         ),
                         ConstrainedBox(
-                          constraints: BoxConstraints(minHeight: w * 1.02),
+                          constraints: BoxConstraints(minHeight: w * 0.92),
                           child: Padding(
                             padding: EdgeInsets.fromLTRB(
                                 18 * e, 22 * e, 18 * e, 16 * e),
@@ -267,11 +264,7 @@ class _Telephone extends StatelessWidget {
                     ),
                   ),
                   const Padding(
-                    padding: EdgeInsets.symmetric(horizontal: 16),
-                    child: _Etiquettes(),
-                  ),
-                  const Padding(
-                    padding: EdgeInsets.fromLTRB(18, 30, 18, 0),
+                    padding: EdgeInsets.fromLTRB(18, 0, 18, 0),
                     child: _CarteAcces(),
                   ),
                   const _Pied(),
@@ -432,179 +425,32 @@ class _Titre extends StatelessWidget {
           ),
         ),
         SizedBox(height: 14 * e),
-        Text('Gérez votre stock,\nservez vos clients,\nen toute simplicité.',
-            style: TextStyle(fontSize: 14 * e, height: 1.45, color: _encre)),
-      ],
-    );
-  }
-}
-
-/// Version grand écran : une étiquette par ligne, sous le texte.
-class _EtiquettesEmpilees extends StatelessWidget {
-  const _EtiquettesEmpilees();
-
-  @override
-  Widget build(BuildContext context) {
-    return const Column(
-      children: [
-        _Ligne(Icons.inventory_2_outlined, 'Stock et lots', 'Suivi lot par lot',
-            _sarcelle, Color(0xFFD5EFEC)),
-        SizedBox(height: 8),
-        _Ligne(Icons.bolt_rounded, 'Vente rapide', 'En un seul scan', _violet,
-            Color(0xFFE6DCF9)),
-        SizedBox(height: 8),
-        _Ligne(Icons.event_available_outlined, 'Réservations',
-            'Réponses à temps', _sarcelle, Color(0xFFD5EFEC)),
-      ],
-    );
-  }
-}
-
-class _Ligne extends StatelessWidget {
-  const _Ligne(
-      this.icone, this.libelle, this.detail, this.couleur, this.teinte);
-
-  final IconData icone;
-  final String libelle;
-  final String detail;
-  final Color couleur;
-  final Color teinte;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.fromLTRB(8, 7, 12, 7),
-      decoration: BoxDecoration(
-        color: Colors.white.withValues(alpha: 0.88),
-        borderRadius: BorderRadius.circular(30),
-        boxShadow: [
-          BoxShadow(
-            color: _encre.withValues(alpha: 0.08),
-            blurRadius: 14,
-            offset: const Offset(0, 6),
+        Text.rich(
+          TextSpan(
+            style: TextStyle(fontSize: 16 * e, height: 1.5, color: _encre),
+            children: const [
+              TextSpan(text: 'Votre '),
+              TextSpan(
+                  text: 'stock',
+                  style: TextStyle(
+                      fontWeight: FontWeight.w800, color: _sarcelle)),
+              TextSpan(text: ', vos '),
+              TextSpan(
+                  text: 'ventes',
+                  style: TextStyle(
+                      fontWeight: FontWeight.w800, color: _sarcelle)),
+              TextSpan(text: '\net vos '),
+              TextSpan(
+                  text: 'réservations',
+                  style: TextStyle(
+                      fontWeight: FontWeight.w800, color: _sarcelle)),
+              TextSpan(
+                  text: ',\ntout au même endroit.',
+                  style: TextStyle(fontStyle: FontStyle.italic)),
+            ],
           ),
-        ],
-      ),
-      child: Row(
-        children: [
-          CircleAvatar(
-            radius: 19,
-            backgroundColor: teinte,
-            child: Icon(icone, color: couleur, size: 21),
-          ),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(libelle,
-                    style: const TextStyle(
-                        fontSize: 13.5,
-                        height: 1.2,
-                        fontWeight: FontWeight.w800,
-                        color: _encre)),
-                Text(detail,
-                    style: const TextStyle(
-                        fontSize: 11,
-                        height: 1.3,
-                        color: CouleursPharmacie.texteDoux)),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-/// Trois étiquettes d'information (non cliquables).
-class _Etiquettes extends StatelessWidget {
-  const _Etiquettes();
-
-  @override
-  Widget build(BuildContext context) {
-    return const IntrinsicHeight(
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Expanded(
-              child: _Etiquette(Icons.inventory_2_outlined, 'Stock et lots',
-                  'Suivi lot par lot', _sarcelle, Color(0xFFD5EFEC))),
-          SizedBox(width: 12),
-          Expanded(
-              child: _Etiquette(Icons.bolt_rounded, 'Vente rapide',
-                  'En un seul scan', _violet, Color(0xFFE6DCF9))),
-          SizedBox(width: 12),
-          Expanded(
-              child: _Etiquette(Icons.event_available_outlined, 'Réservations',
-                  'Réponses à temps', _sarcelle, Color(0xFFD5EFEC))),
-        ],
-      ),
-    );
-  }
-}
-
-class _Etiquette extends StatelessWidget {
-  const _Etiquette(
-      this.icone, this.libelle, this.detail, this.couleur, this.teinte);
-
-  final IconData icone;
-  final String libelle;
-  final String detail;
-  final Color couleur;
-  final Color teinte;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.fromLTRB(8, 14, 8, 14),
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(22),
-        border: Border.all(color: Colors.white, width: 1.5),
-        gradient: LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [
-            Colors.white.withValues(alpha: 0.94),
-            Colors.white.withValues(alpha: 0.82),
-            teinte,
-          ],
-          stops: const [0, 0.55, 1],
         ),
-        boxShadow: [
-          BoxShadow(
-            color: _encre.withValues(alpha: 0.10),
-            blurRadius: 20,
-            offset: const Offset(0, 10),
-          ),
-        ],
-      ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          CircleAvatar(
-            radius: 23,
-            backgroundColor: teinte,
-            child: Icon(icone, color: couleur, size: 26),
-          ),
-          const SizedBox(height: 8),
-          FittedBox(
-            fit: BoxFit.scaleDown,
-            child: Text(libelle,
-                maxLines: 1,
-                style: const TextStyle(
-                    fontSize: 14,
-                    fontWeight: FontWeight.w800,
-                    color: _encre)),
-          ),
-          const SizedBox(height: 2),
-          Text(detail,
-              textAlign: TextAlign.center,
-              style: const TextStyle(
-                  fontSize: 11, color: CouleursPharmacie.texteDoux)),
-        ],
-      ),
+      ],
     );
   }
 }
@@ -617,7 +463,7 @@ class _CarteAcces extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.fromLTRB(20, 22, 20, 14),
+      padding: const EdgeInsets.fromLTRB(20, 36, 20, 28),
       decoration: BoxDecoration(
         color: Colors.white.withValues(alpha: 0.82),
         borderRadius: BorderRadius.circular(28),
@@ -641,19 +487,19 @@ class _CarteAcces extends StatelessWidget {
                     fontWeight: FontWeight.w800,
                     color: _encre)),
           ),
-          const SizedBox(height: 8),
+          const SizedBox(height: 14),
           const Text(
               'Connectez-vous ou créez votre compte pharmacien en quelques minutes.',
               textAlign: TextAlign.center,
               style: TextStyle(
                   height: 1.4, color: CouleursPharmacie.texteDoux)),
-          const SizedBox(height: 18),
+          const SizedBox(height: 24),
           FilledButton(
             onPressed: () => _ouvrirConnexion(context),
             style: FilledButton.styleFrom(
               backgroundColor: CouleursPharmacie.vertFonce,
               foregroundColor: Colors.white,
-              minimumSize: const Size.fromHeight(54),
+              minimumSize: const Size.fromHeight(60),
               shape: const StadiumBorder(),
               elevation: 4,
             ),
@@ -666,12 +512,12 @@ class _CarteAcces extends StatelessWidget {
               ],
             ),
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: 18),
           OutlinedButton(
             onPressed: () => _ouvrirInscription(context),
             style: OutlinedButton.styleFrom(
               foregroundColor: _encre,
-              minimumSize: const Size.fromHeight(52),
+              minimumSize: const Size.fromHeight(58),
               shape: const StadiumBorder(),
               side: const BorderSide(color: _sarcelle, width: 1.4),
             ),

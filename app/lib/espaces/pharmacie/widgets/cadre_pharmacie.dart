@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 
 import '../theme/theme_pharmacie.dart';
 import 'habillage_pharmacie.dart';
@@ -92,15 +93,6 @@ class _GrandEcran extends StatelessWidget {
                   MarquePharmacie(1.2 * e),
                   SizedBox(height: 30 * e),
                   TitrePharmacie(1.4 * e),
-                  SizedBox(height: 28 * e),
-                  SizedBox(
-                    width: 270 * e,
-                    child: FittedBox(
-                      fit: BoxFit.fitWidth,
-                      child: const SizedBox(
-                          width: 270, child: EtiquettesPharmacie()),
-                    ),
-                  ),
                 ],
               ),
             ),
@@ -143,7 +135,7 @@ class _Telephone extends StatelessWidget {
       child: ConstrainedBox(
         constraints: BoxConstraints(minHeight: hauteur, minWidth: largeur),
         child: CustomPaint(
-          painter: const PeintreVaguesPharmacie(),
+          painter: const PeintreVaguesPharmacie(seulementBas: true),
           child: Center(
             child: SizedBox(
               width: w,
@@ -165,9 +157,14 @@ class _Telephone extends StatelessWidget {
                     ),
                   ]),
                 ),
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 16),
-                  child: Apparition(child: carte),
+                // Sur une page courte, la carte descend jusqu'au pied (98).
+                SizedBox(
+                  width: math.min(w - 32, 420.0),
+                  child: ConstrainedBox(
+                    constraints: BoxConstraints(
+                        minHeight: math.max(0.0, hauteur - bandeau - 98)),
+                    child: Apparition(child: carte),
+                  ),
                 ),
                 const PiedPharmacie(),
               ]),
@@ -217,9 +214,12 @@ class _PhotoBandeau extends StatelessWidget {
 
 /// Carte blanche translucide, commune à tous les formulaires de compte.
 class CarteAccueil extends StatelessWidget {
-  const CarteAccueil({super.key, required this.child});
+  const CarteAccueil({super.key, required this.child, this.bulle});
 
   final Widget child;
+
+  /// Petite phrase dite par l'image (facultative).
+  final String? bulle;
 
   @override
   Widget build(BuildContext context) {
@@ -229,7 +229,7 @@ class CarteAccueil extends StatelessWidget {
         constraints: const BoxConstraints(maxWidth: 420),
         child: Container(
           padding:
-              EdgeInsets.fromLTRB(etroit ? 18 : 24, 26, etroit ? 18 : 24, 20),
+              EdgeInsets.fromLTRB(etroit ? 18 : 24, 36, etroit ? 18 : 24, 30),
           decoration: BoxDecoration(
             color: Colors.white.withValues(alpha: 0.86),
             borderRadius: BorderRadius.circular(28),
@@ -241,9 +241,132 @@ class CarteAccueil extends StatelessWidget {
                   offset: const Offset(0, 12)),
             ],
           ),
-          child: child,
+          child: _AvecDessin(bulle: bulle, child: child),
         ),
       ),
     );
+  }
+}
+
+/// Place le contenu en haut de la carte et dessine dans la place qui reste.
+class _AvecDessin extends SingleChildRenderObjectWidget {
+  const _AvecDessin({this.bulle, required super.child});
+
+  final String? bulle;
+
+  @override
+  RenderObject createRenderObject(BuildContext context) => _RenduDessin(bulle);
+
+  @override
+  void updateRenderObject(BuildContext context, _RenduDessin rendu) {
+    if (rendu.bulle == bulle) return;
+    rendu.bulle = bulle;
+    rendu.markNeedsLayout();
+  }
+}
+
+class _RenduDessin extends RenderProxyBox {
+  _RenduDessin(this.bulle);
+
+  String? bulle;
+
+  static const _photo = DecorationImage(
+    image: AssetImage('assets/images/9atous.jpeg'),
+    fit: BoxFit.contain, // l'image entière, sans rien couper
+    filterQuality: FilterQuality.medium,
+  );
+
+  DecorationImagePainter? _peintre;
+
+  @override
+  void performLayout() {
+    // Le contenu garde sa hauteur naturelle : aucun débordement possible.
+    child!.layout(BoxConstraints.tightFor(width: constraints.maxWidth),
+        parentUsesSize: true);
+    // Avec une bulle, on réserve la place de l'image sur tous les écrans.
+    final reserve = bulle == null ? 0.0 : 14.0 + 46 + 150;
+    size = constraints
+        .constrain(Size(child!.size.width, child!.size.height + reserve));
+  }
+
+  @override
+  void paint(PaintingContext context, Offset offset) {
+    super.paint(context, offset);
+    final libre = size.height - child!.size.height - 14;
+    if (libre < 60) return; // pas assez de place : pas de photo
+
+    // La bulle prend 46 pixels au-dessus de l'image.
+    final placeBulle = bulle == null ? 0.0 : 46.0;
+    if (libre - placeBulle < 60) return;
+
+    // Zone carrée, centrée en largeur et en hauteur dans la place libre.
+    final cote = math.min(libre - placeBulle, size.width);
+    final zone = Rect.fromLTWH(
+        offset.dx + (size.width - cote) / 2,
+        offset.dy + child!.size.height + 14 +
+            (libre - cote - placeBulle) / 2 +
+            placeBulle,
+        cote,
+        cote);
+
+    final canvas = context.canvas;
+    canvas.save();
+    canvas.clipRRect(
+        RRect.fromRectAndRadius(zone, const Radius.circular(20)));
+    _peintre ??= _photo.createPainter(markNeedsPaint);
+    _peintre!.paint(canvas, zone, null, ImageConfiguration.empty);
+    canvas.restore();
+
+    if (bulle != null) _peindreBulle(canvas, zone.topCenter, size.width);
+  }
+
+  /// Bulle de bande dessinée, avec sa pointe vers l'image.
+  void _peindreBulle(Canvas canvas, Offset pointe, double largeurMax) {
+    final texte = TextPainter(
+      text: TextSpan(
+        text: bulle,
+        style: const TextStyle(
+            fontSize: 16,
+            fontWeight: FontWeight.w800,
+            color: CouleursPharmacie.vertFonce),
+      ),
+      textDirection: TextDirection.ltr,
+      textAlign: TextAlign.center,
+      maxLines: 1,
+      ellipsis: '…',
+    )..layout(maxWidth: largeurMax - 32);
+
+    final cadre = Rect.fromCenter(
+        center: pointe.translate(0, -27),
+        width: texte.width + 32,
+        height: 36);
+    final forme = Path.combine(
+      PathOperation.union,
+      Path()
+        ..addRRect(
+            RRect.fromRectAndRadius(cadre, const Radius.circular(18))),
+      Path()
+        ..moveTo(pointe.dx - 8, cadre.bottom - 1)
+        ..lineTo(pointe.dx, cadre.bottom + 8)
+        ..lineTo(pointe.dx + 8, cadre.bottom - 1)
+        ..close(),
+    );
+    canvas.drawPath(forme, Paint()..color = const Color(0xFFE0F2F1));
+    canvas.drawPath(
+        forme,
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1.5
+          ..color = CouleursPharmacie.vert);
+    texte.paint(canvas,
+        cadre.center - Offset(texte.width / 2, texte.height / 2));
+    texte.dispose();
+  }
+
+  @override
+  void detach() {
+    _peintre?.dispose();
+    _peintre = null;
+    super.detach();
   }
 }

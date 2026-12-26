@@ -107,8 +107,32 @@ class TitrePharmacie extends StatelessWidget {
               color: sarcellePharmacie, borderRadius: BorderRadius.circular(2)),
         ),
         SizedBox(height: 14 * e),
-        Text('Gérez votre stock,\nservez vos clients,\nen toute simplicité.',
-            style: TextStyle(fontSize: 14 * e, height: 1.45, color: encrePharmacie)),
+        Text.rich(
+          TextSpan(
+            style:
+                TextStyle(fontSize: 16 * e, height: 1.5, color: encrePharmacie),
+            children: const [
+              TextSpan(text: 'Votre '),
+              TextSpan(
+                  text: 'stock',
+                  style: TextStyle(
+                      fontWeight: FontWeight.w800, color: sarcellePharmacie)),
+              TextSpan(text: ', vos '),
+              TextSpan(
+                  text: 'ventes',
+                  style: TextStyle(
+                      fontWeight: FontWeight.w800, color: sarcellePharmacie)),
+              TextSpan(text: '\net vos '),
+              TextSpan(
+                  text: 'réservations',
+                  style: TextStyle(
+                      fontWeight: FontWeight.w800, color: sarcellePharmacie)),
+              TextSpan(
+                  text: ',\ntout au même endroit.',
+                  style: TextStyle(fontStyle: FontStyle.italic)),
+            ],
+          ),
+        ),
       ],
     );
   }

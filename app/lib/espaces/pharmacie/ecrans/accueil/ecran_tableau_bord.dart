@@ -9,6 +9,7 @@ import '../../models/depot_accueil.dart';
 import '../../theme/theme_pharmacie.dart';
 import '../../widgets/elements_pastel.dart';
 import '../../widgets/graphique_courbe.dart';
+import '../../widgets/habillage_pharmacie.dart' show MarquePharmacie;
 import '../auth/ecran_bienvenue.dart';
 import '../reservations/ecran_detail_reservation.dart';
 import '../reservations/kanban_reservations.dart';
@@ -241,34 +242,14 @@ class _Marque extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Container(
-          width: 36,
-          height: 36,
-          decoration: BoxDecoration(
-              color: Pastel.menthe.accent,
-              borderRadius: BorderRadius.circular(11)),
-          child: const Icon(Icons.volunteer_activism_rounded,
-              color: Colors.white, size: 21),
-        ),
-        const SizedBox(width: 10),
-        Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text('sa7tik bin ydik',
-                style: TextStyle(
-                    fontSize: 14,
-                    fontWeight: FontWeight.w800,
-                    color: Pastel.menthe.texte)),
-            const Text('PharmaConnect',
-                style: TextStyle(
-                    fontSize: 11, color: CouleursPharmacie.texteDoux)),
-          ],
-        ),
-      ],
+    // La même marque que sur la page de bienvenue, réduite pour la barre.
+    return const SizedBox(
+      height: 50,
+      child: FittedBox(
+        fit: BoxFit.scaleDown,
+        alignment: Alignment.centerLeft,
+        child: MarquePharmacie(0.8),
+      ),
     );
   }
 }

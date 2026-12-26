@@ -100,20 +100,6 @@ class _EcranConnexionState extends State<EcranConnexion> {
     }
   }
 
-  Future<void> _google() async {
-    try {
-      await Supabase.instance.client.auth.signInWithOAuth(
-        OAuthProvider.google,
-        redirectTo:
-            kIsWeb ? Uri.base.origin : 'io.supabase.flutter://login-callback/',
-      );
-    } on AuthException catch (e) {
-      _message('Google : ${e.message}');
-    } catch (e) {
-      _message('Erreur inattendue : $e');
-    }
-  }
-
   @override
   Widget build(BuildContext context) {
     return Theme(
@@ -122,6 +108,7 @@ class _EcranConnexionState extends State<EcranConnexion> {
         formulaire: true,
         retour: true,
         carte: CarteAccueil(
+          bulle: 'Bonjour ! 👋',
           child: Form(
             key: _cle,
             child: Column(
@@ -173,36 +160,6 @@ class _EcranConnexionState extends State<EcranConnexion> {
                     icone: Icons.arrow_forward_rounded,
                     enCours: _enCours,
                     onPressed: _connecter),
-                const SizedBox(height: 18),
-                const Row(
-                  children: [
-                    Expanded(child: Divider()),
-                    Padding(
-                      padding: EdgeInsets.symmetric(horizontal: 12),
-                      child: Text('ou',
-                          style:
-                              TextStyle(color: CouleursPharmacie.texteDoux)),
-                    ),
-                    Expanded(child: Divider()),
-                  ],
-                ),
-                const SizedBox(height: 18),
-                SizedBox(
-                  height: 54,
-                  child: OutlinedButton.icon(
-                    onPressed: _google,
-                    icon: const Icon(Icons.g_mobiledata_rounded, size: 32),
-                    label: const Text('Continuer avec Google',
-                        style: TextStyle(
-                            fontSize: 16, fontWeight: FontWeight.w600)),
-                    style: OutlinedButton.styleFrom(
-                      foregroundColor: encrePharmacie,
-                      backgroundColor: Colors.white,
-                      side: const BorderSide(color: sarcellePharmacie, width: 1.2),
-                      shape: const StadiumBorder(),
-                    ),
-                  ),
-                ),
                 const SizedBox(height: 12),
                 Wrap(
                   alignment: WrapAlignment.center,

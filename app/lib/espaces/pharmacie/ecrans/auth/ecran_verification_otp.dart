@@ -154,14 +154,18 @@ class _EcranVerificationOtpState extends State<EcranVerificationOtp> {
             child: Stack(
               alignment: Alignment.center,
               children: [
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    for (var i = 0; i < _longueur; i++) ...[
-                      if (i > 0) const SizedBox(width: 8),
-                      _case(i),
+                // Les cases rétrécissent si l'écran est étroit.
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      for (var i = 0; i < _longueur; i++) ...[
+                        if (i > 0) const SizedBox(width: 8),
+                        _case(i),
+                      ],
                     ],
-                  ],
+                  ),
                 ),
                 // Champ réel, invisible : gère clavier, collage et suppression.
                 Positioned.fill(
