@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../accueil/style_accueil.dart';
+import '../authentification/alerte_mot_de_passe.dart';
 import 'activites/activites_depot.dart';
 import 'dossier/dossier_modeles.dart' show erreurTelephone, texteOuNull;
 import 'activites/page_activites.dart' show PageActivites;
@@ -400,8 +401,10 @@ class _DialogueMotDePasseState extends State<_DialogueMotDePasse> {
     try {
       await db.auth.updateUser(UserAttributes(password: _motDePasse.text));
       if (!mounted) return;
-      message(context, 'Mot de passe modifié');
-      Navigator.of(context).pop();
+      final navigateur = Navigator.of(context);
+      final racine = navigateur.context;
+      navigateur.pop();
+      await alerteMotDePasseModifie(racine);
     } catch (e) {
       debugPrint('Mot de passe : $e');
       if (!mounted) return;
@@ -414,33 +417,37 @@ class _DialogueMotDePasseState extends State<_DialogueMotDePasse> {
 
   @override
   Widget build(BuildContext context) {
-    return AlertDialog(
-      title: const Text('Nouveau mot de passe'),
-      content: TextField(
-        controller: _motDePasse,
-        obscureText: !_visible,
-        autofocus: true,
-        autofillHints: const [AutofillHints.newPassword],
-        onSubmitted: (_) => _valider(),
-        decoration: InputDecoration(
-          labelText: '8 caractères minimum',
-          errorText: _erreur,
-          suffixIcon: IconButton(
-            tooltip: _visible ? 'Masquer' : 'Afficher',
-            onPressed: () => setState(() => _visible = !_visible),
-            icon: Icon(_visible ? Icons.visibility_off_outlined : Icons.visibility_outlined),
+    return CarteMotDePasse(
+      icone: Icons.lock_reset_rounded,
+      titre: 'Nouveau mot de passe',
+      texte: 'Choisissez un mot de passe que vous n’utilisez nulle part ailleurs.',
+      enfants: [
+        TextField(
+          controller: _motDePasse,
+          obscureText: !_visible,
+          autofocus: true,
+          autofillHints: const [AutofillHints.newPassword],
+          onSubmitted: (_) => _envoi ? null : _valider(),
+          decoration: InputDecoration(
+            labelText: 'Mot de passe',
+            helperText: '8 caractères minimum',
+            errorText: _erreur,
+            prefixIcon: const Icon(Icons.lock_outline, color: Teintes.cobalt),
+            suffixIcon: IconButton(
+              tooltip: _visible ? 'Masquer' : 'Afficher',
+              onPressed: () => setState(() => _visible = !_visible),
+              icon: Icon(_visible ? Icons.visibility_off_outlined : Icons.visibility_outlined, color: Teintes.cobalt),
+            ),
           ),
         ),
-      ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.of(context).pop(),
-          child: const Text('Annuler'),
-        ),
+        const SizedBox(height: 20),
         FilledButton(
+          style: styleBoutonAlerte(),
           onPressed: _envoi ? null : _valider,
-          child: const Text('Valider'),
+          child: _envoi ? const SizedBox.square(dimension: 20, child: CircularProgressIndicator(strokeWidth: 2.4)) : const Text('Valider'),
         ),
+        const SizedBox(height: 6),
+        TextButton(onPressed: () => Navigator.of(context).pop(), child: const Text('Annuler')),
       ],
     );
   }

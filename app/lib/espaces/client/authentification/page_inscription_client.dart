@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'composants_auth.dart';
+import 'page_code_email.dart';
 
 class PageInscriptionClient extends StatefulWidget {
   const PageInscriptionClient({super.key, this.surConnexion});
@@ -60,16 +61,25 @@ class _PageInscriptionClientState extends State<PageInscriptionClient> {
         },
       );
       if (!mounted) return;
-      if (res.session == null) {
-        // Confirmation par email activée : pas de session tout de suite.
-        afficherMessage(context,
-            'Compte créé. Vérifiez votre email pour confirmer votre inscription.');
-        _versConnexion();
-      } else {
-        // Session ouverte : on retire les pages empilées pour laisser
-        // apparaître l'espace affiché par la porte des rôles.
-        Navigator.of(context).popUntil((r) => r.isFirst);
-      }
+     if (res.session == null) {
+  if (res.user?.identities?.isEmpty ?? false) {
+    afficherMessage(
+      context,
+      'Un compte existe déjà avec cet email. Connectez-vous.',
+    );
+    return;
+  }
+
+  Navigator.of(context).pushReplacement(
+    MaterialPageRoute<void>(
+      builder: (_) => PageCodeEmail(
+        email: _emailCtrl.text.trim(),
+      ),
+    ),
+  );
+} else {
+  Navigator.of(context).popUntil((r) => r.isFirst);
+}
     } on AuthException catch (e) {
       if (!mounted) return;
       final m = e.message.toLowerCase();

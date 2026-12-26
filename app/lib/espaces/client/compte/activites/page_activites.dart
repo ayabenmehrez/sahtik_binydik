@@ -29,15 +29,7 @@ class PageActivites extends StatelessWidget {
           length: 3,
           initialIndex: onglet,
           child: Column(children: [
-            const TabBar(
-              labelColor: Teintes.cobalt,
-              unselectedLabelColor: Teintes.encreDouce,
-              indicatorColor: Teintes.cobalt,
-              dividerColor: Teintes.filet,
-              labelPadding: EdgeInsets.symmetric(horizontal: 6),
-              labelStyle: TextStyle(fontSize: 14, fontWeight: FontWeight.w700),
-              tabs: [Tab(text: 'Rendez-vous'), Tab(text: 'Réservations'), Tab(text: 'Soins')],
-            ),
+            const _Onglets(),
             Expanded(
               child: TabBarView(children: [
                 ListeActivites(
@@ -67,6 +59,43 @@ class PageActivites extends StatelessWidget {
               ]),
             ),
           ]),
+        ),
+      );
+}
+
+/// Sélecteur en pilule : l'onglet actif est rempli de bleu.
+class _Onglets extends StatelessWidget {
+  const _Onglets();
+
+  Widget _onglet(IconData icone, String texte) => Tab(
+        height: 44,
+        child: FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Row(mainAxisSize: MainAxisSize.min, children: [Icon(icone, size: 18), const SizedBox(width: 6), Text(texte)]),
+        ),
+      );
+
+  @override
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+        child: Verre(
+          rayon: 30,
+          marge: const EdgeInsets.all(5),
+          child: TabBar(
+            labelColor: Colors.white,
+            unselectedLabelColor: Teintes.encreDouce,
+            indicatorSize: TabBarIndicatorSize.tab,
+            indicator: BoxDecoration(borderRadius: BorderRadius.circular(25), gradient: const LinearGradient(colors: [Teintes.cobaltFonce, Teintes.cobalt])),
+            splashBorderRadius: BorderRadius.circular(25),
+            dividerColor: Colors.transparent,
+            labelPadding: const EdgeInsets.symmetric(horizontal: 4),
+            labelStyle: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700),
+            tabs: [
+              _onglet(Icons.calendar_month_outlined, 'Rendez-vous'),
+              _onglet(Icons.medication_outlined, 'Réservations'),
+              _onglet(Icons.medical_services_outlined, 'Soins'),
+            ],
+          ),
         ),
       );
 }
@@ -360,9 +389,19 @@ class _ListeActivitesState extends State<ListeActivites> with AutomaticKeepAlive
     // Le plus proche d'abord : la base renvoie les rendez-vous du plus lointain au plus proche
     if (enCours.firstOrNull?.genre == GenreActivite.rendezVous) enCours.sort((a, b) => '${a.source['debut']}'.compareTo('${b.source['debut']}'));
     final passees = [for (final a in l) if (!a.enCours) a];
-    Widget titre(String t) => Padding(
-          padding: const EdgeInsets.fromLTRB(4, 8, 4, 10),
-          child: Semantics(header: true, child: Text(t, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: Teintes.encreDouce))),
+    Widget titre(String t, int nombre) => Padding(
+          padding: const EdgeInsets.fromLTRB(4, 10, 4, 12),
+          child: Row(children: [
+            Semantics(header: true, child: Text(t, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: Teintes.encre))),
+            const SizedBox(width: 8),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 2),
+              decoration: BoxDecoration(color: Teintes.glace, borderRadius: BorderRadius.circular(12)),
+              child: Text('$nombre', style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w800, color: Teintes.cobalt)),
+            ),
+            const SizedBox(width: 12),
+            const Expanded(child: Divider()),
+          ]),
         );
     Widget carte(Activite a) => Padding(
           key: ValueKey(a.id),
@@ -377,8 +416,8 @@ class _ListeActivitesState extends State<ListeActivites> with AutomaticKeepAlive
         children: [
           if (_echec) const Padding(padding: EdgeInsets.all(8), child: Text('Actualisation impossible : liste peut-être ancienne.', style: TextStyle(color: Teintes.ambre))),
           if (l.isEmpty) Padding(padding: const EdgeInsets.only(top: 60), child: _Info(widget.vide, widget.aide)),
-          if (enCours.isNotEmpty) ...[titre(widget.titreEnCours), for (final a in enCours) carte(a)],
-          if (passees.isNotEmpty) ...[if (widget.titreEnCours.isNotEmpty) titre('Passés'), for (final a in passees) carte(a)],
+          if (enCours.isNotEmpty) ...[titre(widget.titreEnCours, enCours.length), for (final a in enCours) carte(a)],
+          if (passees.isNotEmpty) ...[if (widget.titreEnCours.isNotEmpty) titre('Passés', passees.length), for (final a in passees) carte(a)],
         ],
       ),
     );
@@ -397,6 +436,13 @@ class _Info extends StatelessWidget {
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 380),
             child: Column(mainAxisSize: MainAxisSize.min, children: [
+              Container(
+                width: 76,
+                height: 76,
+                decoration: const BoxDecoration(color: Teintes.glace, shape: BoxShape.circle),
+                child: Icon(onReessayer != null ? Icons.cloud_off_outlined : Icons.event_note_outlined, size: 34, color: Teintes.cobalt),
+              ),
+              const SizedBox(height: 16),
               Text(titre, textAlign: TextAlign.center, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700, color: Teintes.encre)),
               const SizedBox(height: 6),
               Text(aide, textAlign: TextAlign.center, style: const TextStyle(fontSize: 14, height: 1.45, color: Teintes.encreDouce)),

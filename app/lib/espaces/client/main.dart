@@ -1,10 +1,10 @@
-import 'package:material_ui/material_ui.dart';
+﻿import 'package:material_ui/material_ui.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
-import 'core/accueil_visiteur.dart';
-import 'core/porte_role.dart';
-import 'core/supabase.dart';
-import 'core/theme.dart';
+import '../../core/accueil_visiteur.dart';
+import '../../core/porte_role.dart';
+import '../../core/supabase.dart';
+import '../../core/theme.dart';
 
 const _supabaseUrl = String.fromEnvironment('SUPABASE_URL');
 const _supabaseAnonKey = String.fromEnvironment('SUPABASE_ANON_KEY');

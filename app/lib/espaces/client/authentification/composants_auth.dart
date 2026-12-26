@@ -1,4 +1,4 @@
-import '../../../core/message_app.dart';
+import '../../../core/message_elegant.dart';
 import 'package:material_ui/material_ui.dart';
 
 // ---------- Couleurs et assets partagés par les pages d'authentification ----------
@@ -397,7 +397,9 @@ class BoutonPrincipal extends StatelessWidget {
 }
 
 void afficherMessage(BuildContext context, String message) {
-  MessageApp.info(context, message);
+  ScaffoldMessenger.of(context)
+    ..hideCurrentSnackBar()
+    ..showSnackBar(messageElegant(message));
 }
 
 

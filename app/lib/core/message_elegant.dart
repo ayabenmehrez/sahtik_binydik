@@ -4,9 +4,9 @@ import 'package:material_ui/material_ui.dart';
 SnackBar messageElegant(String texte) {
   final t = texte.toLowerCase();
   final (couleur, icone, titre) =
-      RegExp('incorrect|impossible|erreur|échec|invalide|refusé :|introuvable|échoué').hasMatch(t)
+      RegExp('incorrect|impossible|erreur|échec|invalide|refusé :|action refusée|modification refusée|mot de passe refusé|introuvable|échoué|trop tard|trop de |plus valable|vient d’être pris|déjà passé|n’a pas fonctionné').hasMatch(t)
           ? (const Color(0xFFC62828), Icons.error_outline_rounded, 'Un problème est survenu')
-          : RegExp('confirmé|enregistré|envoyé|copié|créé|ajouté|partagé|annulé|arrêtée|mis à jour').hasMatch(t) && !t.contains('ne peut')
+          : RegExp('confirmé|modifié|refusé|mise à jour|enregistré|envoyé|copié|créé|ajouté|partagé|annulé|arrêtée|mis à jour').hasMatch(t) && !t.contains('ne peut')
               ? (const Color(0xFF12734B), Icons.check_circle_outline_rounded, 'C’est fait')
               : (const Color(0xFF1548B8), Icons.info_outline_rounded, 'À savoir');
   const duree = Duration(seconds: 4);

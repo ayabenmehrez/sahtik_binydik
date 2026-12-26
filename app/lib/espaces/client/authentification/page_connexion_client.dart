@@ -1,4 +1,3 @@
-import '../../../core/message_app.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -83,7 +82,7 @@ class _PageConnexionClientState extends State<PageConnexionClient> {
 
   void _message(String texte) {
     if (!mounted) return;
-    MessageApp.info(context, texte);
+    afficherMessage(context, texte);
   }
 
   void _ouvrir(Widget page) {

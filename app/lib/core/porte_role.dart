@@ -8,6 +8,8 @@ import '../espaces/pharmacie/pharmacie_accueil.dart';
 import 'ecran_espace.dart';
 import 'role.dart';
 import 'supabase.dart';
+import 'notifications/proposition_push.dart';
+import 'notifications/push_service.dart';
 
 class PorteRole extends StatefulWidget {
   const PorteRole({super.key});
@@ -18,6 +20,22 @@ class PorteRole extends StatefulWidget {
 
 class _PorteRoleState extends State<PorteRole> {
   late Future<RoleUtilisateur?> _role = _lireRole();
+bool _pushDemarrageLance = false;
+
+void _demarrerNotifications() {
+  if (_pushDemarrageLance) return;
+  _pushDemarrageLance = true;
+
+  WidgetsBinding.instance.addPostFrameCallback((_) async {
+    if (!mounted) return;
+
+    final proposer = await ServicePush.instance.demarrer();
+
+    if (!mounted || !proposer) return;
+
+    await proposerPush(context);
+  });
+}
 
   Future<RoleUtilisateur?> _lireRole() async {
     final id = supabase.auth.currentUser!.id;
@@ -37,6 +55,11 @@ class _PorteRoleState extends State<PorteRole> {
         if (snap.connectionState != ConnectionState.done) {
           return const Scaffold(body: Center(child: CircularProgressIndicator()));
         }
+if (snap.connectionState == ConnectionState.done &&
+    !snap.hasError &&
+    snap.data != null) {
+  _demarrerNotifications();
+}
         if (snap.hasError) {
           return EcranEspace(
             titre: 'Sa7tik binydik',

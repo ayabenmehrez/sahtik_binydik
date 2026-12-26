@@ -2,6 +2,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../../../core/message_elegant.dart';
 import '../accueil/style_accueil.dart';
 
 const bleu = Teintes.cobalt;
@@ -11,9 +12,9 @@ const gris = Teintes.encreDouce;
 SupabaseClient get db => Supabase.instance.client;
 
 void message(BuildContext context, String texte) {
-  ScaffoldMessenger.of(context).showSnackBar(
-    SnackBar(content: Text(texte), behavior: SnackBarBehavior.floating),
-  );
+  ScaffoldMessenger.of(context)
+    ..hideCurrentSnackBar()
+    ..showSnackBar(messageElegant(texte));
 }
 
 /// Gabarit des sous-pages du profil : retour, titre, contenu centré.
