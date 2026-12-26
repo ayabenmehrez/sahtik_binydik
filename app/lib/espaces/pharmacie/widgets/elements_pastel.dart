@@ -18,7 +18,7 @@ class Pastel {
   static const turquoise = Pastel(Color(0xFFD6F1F4), Color(0xFF17717D), Color(0xFF3DB5C4));
 }
 
-/// Petite étiquette arrondie.
+/// Petite étiquette fine : point de couleur, fond doux et contour léger.
 class Pastille extends StatelessWidget {
   const Pastille(this.texte, this.couleur, {super.key});
 
@@ -28,14 +28,32 @@ class Pastille extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
       decoration: BoxDecoration(
-        color: couleur.fond,
+        color: couleur.fond.withValues(alpha: 0.45),
         borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: couleur.accent.withValues(alpha: 0.35)),
       ),
-      child: Text(texte,
-          style: TextStyle(
-              fontSize: 11, fontWeight: FontWeight.w600, color: couleur.texte)),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Container(
+            width: 5,
+            height: 5,
+            decoration:
+                BoxDecoration(color: couleur.accent, shape: BoxShape.circle),
+          ),
+          const SizedBox(width: 5),
+          Flexible(
+            child: Text(texte,
+                style: TextStyle(
+                    fontSize: 10.5,
+                    fontWeight: FontWeight.w500,
+                    letterSpacing: 0.2,
+                    color: couleur.texte)),
+          ),
+        ],
+      ),
     );
   }
 }
@@ -81,7 +99,7 @@ class _CompteAReboursState extends State<CompteARebours> {
   }
 }
 
-/// Carte d'indicateur colorée (icône, grand chiffre, libellé).
+/// Carte d'indicateur fine (icône, chiffre, libellé).
 class CarteKpi extends StatelessWidget {
   const CarteKpi({
     super.key,
@@ -99,35 +117,53 @@ class CarteKpi extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.all(14),
+      padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
-        color: couleur.fond,
-        borderRadius: BorderRadius.circular(18),
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [Colors.white, couleur.fond.withValues(alpha: 0.55)],
+        ),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: couleur.accent.withValues(alpha: 0.22)),
+        boxShadow: [
+          BoxShadow(
+            color: couleur.accent.withValues(alpha: 0.08),
+            blurRadius: 12,
+            offset: const Offset(0, 4),
+          ),
+        ],
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Container(
-            width: 36,
-            height: 36,
+            width: 30,
+            height: 30,
             decoration: BoxDecoration(
-              color: Colors.white.withValues(alpha: 0.75),
-              borderRadius: BorderRadius.circular(11),
+              color: couleur.fond,
+              shape: BoxShape.circle,
             ),
-            child: Icon(icone, color: couleur.accent, size: 21),
+            child: Icon(icone, color: couleur.accent, size: 17),
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: 10),
           FittedBox(
             fit: BoxFit.scaleDown,
             alignment: Alignment.centerLeft,
             child: Text(valeur,
                 style: TextStyle(
-                    fontSize: 24,
-                    fontWeight: FontWeight.w800,
+                    fontSize: 20,
+                    fontWeight: FontWeight.w700,
                     color: couleur.texte)),
           ),
           const SizedBox(height: 2),
-          Text(libelle, style: TextStyle(fontSize: 12.5, color: couleur.texte)),
+          Text(libelle,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                  fontSize: 11.5,
+                  letterSpacing: 0.2,
+                  color: couleur.texte.withValues(alpha: 0.85))),
         ],
       ),
     );

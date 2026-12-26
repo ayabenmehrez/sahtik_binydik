@@ -4,12 +4,15 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../theme/theme_pharmacie.dart';
 import '../../widgets/bouton_pharmacie.dart';
+import '../../widgets/cadre_pharmacie.dart';
 import '../../widgets/champ_pharmacie.dart';
-import '../../widgets/page_auth.dart';
+import '../../widgets/habillage_pharmacie.dart';
 import 'ecran_identite.dart';
 import 'ecran_mot_de_passe_oublie.dart';
 import 'ecran_telecharger_app.dart';
+import 'entree_pharmacien.dart';
 import 'validateurs.dart';
+import '../../widgets/message_pharmacie.dart';
 
 /// Connexion. Le rôle réel est lu dans profiles.role : le choix de
 /// l'utilisateur n'est jamais une preuve.
@@ -35,10 +38,11 @@ class _EcranConnexionState extends State<EcranConnexion> {
 
   void _message(String texte) {
     if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(texte)));
+    ScaffoldMessenger.of(context).showSnackBar(messagePharmacie(texte));
   }
 
-  /// Ouvre [page] au-dessus de la racine, qui doit rester : elle suit la session.
+  /// Ouvre [page] juste au-dessus de la première page de l'app, qu'on garde
+  /// pour pouvoir y revenir à la déconnexion.
   void _aller(Widget page) {
     Navigator.of(context).pushAndRemoveUntil(
         MaterialPageRoute(builder: (_) => page), (r) => r.isFirst);
@@ -69,7 +73,8 @@ class _EcranConnexionState extends State<EcranConnexion> {
       if (!mounted) return;
 
       if (role == 'pharmacien') {
-        // La racine affiche déjà l'espace pharmacie (voir PorteRole).
+        // La première page de l'app affiche déjà l'espace pharmacien
+        // dès que la session est ouverte : il suffit d'y revenir.
         Navigator.of(context).popUntil((r) => r.isFirst);
       } else if (role == 'client') {
         // Compte pas encore vérifié : l'inscription pro se fait sur mobile.
@@ -98,98 +103,86 @@ class _EcranConnexionState extends State<EcranConnexion> {
     }
   }
 
-  Future<void> _google() async {
-    try {
-      await Supabase.instance.client.auth.signInWithOAuth(
-        OAuthProvider.google,
-        redirectTo:
-            kIsWeb ? Uri.base.origin : 'io.supabase.flutter://login-callback/',
-      );
-    } on AuthException catch (e) {
-      _message('Google : ${e.message}');
-    } catch (e) {
-      _message('Erreur inattendue : $e');
-    }
-  }
-
   @override
   Widget build(BuildContext context) {
-    return PageAuth(
-      retour: true,
-      child: Form(
-        key: _cle,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            const Text('Bon retour',
-                textAlign: TextAlign.center,
-                style: TextStyle(fontSize: 26, fontWeight: FontWeight.w800)),
-            const SizedBox(height: 6),
-            const Text('Connectez-vous à PharmaConnect',
-                textAlign: TextAlign.center,
-                style: TextStyle(color: CouleursPharmacie.texteDoux)),
-            const SizedBox(height: 28),
-            ChampPharmacie(
-              hint: 'Adresse e-mail',
-              icone: Icons.mail_outline_rounded,
-              controller: _email,
-              type: TextInputType.emailAddress,
-              validator: validerEmail,
-            ),
-            const SizedBox(height: 12),
-            ChampPharmacie(
-              hint: 'Mot de passe',
-              icone: Icons.lock_outline_rounded,
-              controller: _mdp,
-              motDePasse: true,
-              action: TextInputAction.done,
-              validator: (v) => (v == null || v.isEmpty)
-                  ? 'Saisissez votre mot de passe'
-                  : null,
-            ),
-            Align(
-              alignment: Alignment.centerRight,
-              child: TextButton(
-                onPressed: () => Navigator.of(context).push(MaterialPageRoute(
-                    builder: (_) => const EcranMotDePasseOublie())),
-                child: const Text('Mot de passe oublié ?',
-                    style: TextStyle(color: CouleursPharmacie.vert)),
-              ),
-            ),
-            const SizedBox(height: 4),
-            BoutonPharmacie(
-                texte: 'Se connecter', enCours: _enCours, onPressed: _connecter),
-            const SizedBox(height: 18),
-            const Row(
+    return Theme(
+      data: themePharmacie(),
+      child: CadrePharmacie(
+        formulaire: true,
+        retour: true,
+        carte: CarteAccueil(
+          bulle: 'Bonjour ! 👋',
+          child: Form(
+            key: _cle,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Expanded(child: Divider()),
-                Padding(
-                  padding: EdgeInsets.symmetric(horizontal: 12),
-                  child: Text('ou',
-                      style: TextStyle(color: CouleursPharmacie.texteDoux)),
+                const Text('Bon retour !',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                        fontSize: 24,
+                        fontWeight: FontWeight.w800,
+                        color: encrePharmacie)),
+                const SizedBox(height: 6),
+                const Text('Votre officine vous attend.',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(color: CouleursPharmacie.texteDoux)),
+                const SizedBox(height: 22),
+                ChampPharmacie(
+                  hint: 'Adresse e-mail',
+                  icone: Icons.mail_outline_rounded,
+                  controller: _email,
+                  type: TextInputType.emailAddress,
+                  validator: validerEmail,
                 ),
-                Expanded(child: Divider()),
+                const SizedBox(height: 12),
+                ChampPharmacie(
+                  hint: 'Mot de passe',
+                  icone: Icons.lock_outline_rounded,
+                  controller: _mdp,
+                  motDePasse: true,
+                  action: TextInputAction.done,
+                  validator: (v) => (v == null || v.isEmpty)
+                      ? 'Saisissez votre mot de passe'
+                      : null,
+                ),
+                Align(
+                  alignment: Alignment.centerRight,
+                  child: TextButton(
+                    onPressed: () => Navigator.of(context).push(
+                        MaterialPageRoute(
+                            builder: (_) => const EcranMotDePasseOublie())),
+                    child: const Text('Mot de passe oublié ?',
+                        style: TextStyle(color: sarcellePharmacie)),
+                  ),
+                ),
+                const SizedBox(height: 4),
+                BoutonPharmacie(
+                    texte: 'Se connecter',
+                    icone: Icons.arrow_forward_rounded,
+                    enCours: _enCours,
+                    onPressed: _connecter),
+                const SizedBox(height: 12),
+                Wrap(
+                  alignment: WrapAlignment.center,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    const Text('Pas encore de compte ?'),
+                    TextButton(
+                      onPressed: () => Navigator.of(context).push(
+                          MaterialPageRoute(
+                              builder: (_) => const EntreePharmacien())),
+                      child: const Text('Créer un compte',
+                          style: TextStyle(
+                              fontWeight: FontWeight.w700,
+                              color: sarcellePharmacie)),
+                    ),
+                  ],
+                ),
               ],
             ),
-            const SizedBox(height: 18),
-            SizedBox(
-              height: 54,
-              child: OutlinedButton.icon(
-                onPressed: _google,
-                icon: const Icon(Icons.g_mobiledata_rounded, size: 32),
-                label: const Text('Continuer avec Google',
-                    style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
-                style: OutlinedButton.styleFrom(
-                  foregroundColor: CouleursPharmacie.texte,
-                  backgroundColor: Colors.white,
-                  side: const BorderSide(color: CouleursPharmacie.bordure),
-                  shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(16)),
-                ),
-              ),
-            ),
-          ],
+          ),
         ),
       ),
     );

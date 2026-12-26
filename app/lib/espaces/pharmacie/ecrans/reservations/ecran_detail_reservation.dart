@@ -5,6 +5,7 @@ import '../../models/depot_reservations.dart';
 import '../../models/donnees_accueil.dart';
 import '../../theme/theme_pharmacie.dart';
 import '../../widgets/elements_pastel.dart';
+import '../../widgets/message_pharmacie.dart';
 
 /// Motifs d'annulation par le pharmacien (RG71).
 const _motifsAnnulation = [
@@ -142,15 +143,15 @@ class _EtatDetail extends State<EcranDetailReservation> {
       if (!mounted) return;
       if (res['code'] == 'ok') {
         Navigator.of(context).pop(_r);
-        messager.showSnackBar(SnackBar(content: Text(succes)));
+        messager.showSnackBar(messagePharmacie(succes));
       } else {
         messager.showSnackBar(
-            SnackBar(content: Text(_texteErreur('${res['code']}'))));
+            messagePharmacie(_texteErreur('${res['code']}')));
       }
     } on PostgrestException catch (e) {
-      messager.showSnackBar(SnackBar(content: Text('Refusé : ${e.message}')));
+      messager.showSnackBar(messagePharmacie('Refusé : ${e.message}'));
     } catch (e) {
-      messager.showSnackBar(SnackBar(content: Text('Erreur : $e')));
+      messager.showSnackBar(messagePharmacie('Erreur : $e'));
     } finally {
       if (mounted) setState(() => _enCours = false);
     }
@@ -176,7 +177,7 @@ class _EtatDetail extends State<EcranDetailReservation> {
     if (aZero.isNotEmpty) {
       final ok = await showDialog<bool>(
         context: context,
-        builder: (ctx) => AlertDialog(
+        builder: (ctx) => DialoguePharmacie(
           title: const Text('Mettre le stock à zéro ?'),
           content: Column(
             mainAxisSize: MainAxisSize.min,
@@ -686,7 +687,7 @@ class _EtatDialogueAnnulation extends State<_DialogueAnnulation> {
 
   @override
   Widget build(BuildContext context) {
-    return AlertDialog(
+    return DialoguePharmacie(
       title: const Text('Annuler la réservation'),
       content: Column(
         mainAxisSize: MainAxisSize.min,

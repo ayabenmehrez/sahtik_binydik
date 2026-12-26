@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../theme/theme_pharmacie.dart';
+import '../../widgets/message_pharmacie.dart';
 
 SupabaseClient get _db => Supabase.instance.client;
 
@@ -90,7 +91,7 @@ class _EcranParametresState extends State<EcranParametres> {
   }
 
   void _message(String t) => ScaffoldMessenger.of(context)
-      .showSnackBar(SnackBar(content: Text(t)));
+      .showSnackBar(messagePharmacie(t));
 
   Future<void> _charger() async {
     try {
@@ -110,7 +111,7 @@ class _EcranParametresState extends State<EcranParametres> {
   Future<bool> _proposerRappel(int rappel) async =>
       await showDialog<bool>(
         context: context,
-        builder: (ctx) => AlertDialog(
+        builder: (ctx) => DialoguePharmacie(
           title: const Text('Ajuster le rappel ?'),
           content: Text('Le rappel doit arriver avant l’expiration. '
               'Le mettre à $rappel minutes ?'),

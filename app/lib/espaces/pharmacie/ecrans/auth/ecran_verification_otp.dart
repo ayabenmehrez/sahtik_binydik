@@ -8,6 +8,7 @@ import '../../theme/theme_pharmacie.dart';
 import '../../widgets/bouton_pharmacie.dart';
 import '../../widgets/page_auth.dart';
 import 'ecran_identite.dart';
+import '../../widgets/message_pharmacie.dart';
 
 /// Écran 3 : saisie du code à 6 chiffres envoyé par e-mail.
 class EcranVerificationOtp extends StatefulWidget {
@@ -59,7 +60,7 @@ class _EcranVerificationOtpState extends State<EcranVerificationOtp> {
 
   void _message(String texte) {
     if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(texte)));
+    ScaffoldMessenger.of(context).showSnackBar(messagePharmacie(texte));
   }
 
   Future<void> _verifier() async {
@@ -71,9 +72,11 @@ class _EcranVerificationOtpState extends State<EcranVerificationOtp> {
         token: _code.text,
       );
       if (!mounted) return;
+      _message('E-mail vérifié. Complétez maintenant votre identité.');
+      // On ne revient plus au code : il ne sert qu'une fois.
       Navigator.of(context).pushAndRemoveUntil(
           MaterialPageRoute(builder: (_) => const EcranIdentite()),
-          (r) => r.isFirst);
+          (route) => route.isFirst);
     } on AuthException catch (e) {
       _message('Code refusé : ${e.message}');
     } catch (e) {
@@ -152,14 +155,18 @@ class _EcranVerificationOtpState extends State<EcranVerificationOtp> {
             child: Stack(
               alignment: Alignment.center,
               children: [
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    for (var i = 0; i < _longueur; i++) ...[
-                      if (i > 0) const SizedBox(width: 8),
-                      _case(i),
+                // Les cases rétrécissent si l'écran est étroit.
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      for (var i = 0; i < _longueur; i++) ...[
+                        if (i > 0) const SizedBox(width: 8),
+                        _case(i),
+                      ],
                     ],
-                  ],
+                  ),
                 ),
                 // Champ réel, invisible : gère clavier, collage et suppression.
                 Positioned.fill(

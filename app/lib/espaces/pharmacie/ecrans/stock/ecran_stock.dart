@@ -8,6 +8,7 @@ import 'ecran_detail_produit.dart';
 import 'ecran_reception_lot.dart';
 import 'ecran_lots.dart';
 import '../catalogue/ecran_catalogue.dart';
+import '../../widgets/message_pharmacie.dart';
 
 enum FiltreStock { tous, rupture, stockBas, expireBientot, bloque }
 
@@ -74,7 +75,7 @@ class _EtatStock extends State<EcranStock> {
   }
 
   void _message(String t) => ScaffoldMessenger.of(context)
-      .showSnackBar(SnackBar(content: Text(t)));
+      .showSnackBar(messagePharmacie(t));
 
   Future<void> _receptionner() async {
     // Dialogue avec saisie clavier, douchette ou caméra.
@@ -89,7 +90,7 @@ class _EtatStock extends State<EcranStock> {
     if (trouves.isEmpty) {
       final ajouter = await showDialog<bool>(
         context: context,
-        builder: (ctx) => AlertDialog(
+        builder: (ctx) => DialoguePharmacie(
           title: const Text('Code détecté, produit inconnu'),
           content: Text(code),
           actions: [

@@ -32,6 +32,7 @@ class Activite {
     required this.ton,
     required this.enCours,
     this.quand,
+    this.date,
     this.lignes = const [],
     this.note,
     this.telephone,
@@ -50,6 +51,9 @@ class Activite {
   final List<String> lignes;
   final (double, double)? position;
   final List<ActionActivite> actions;
+
+  /// Date affichée dans la vignette ; nulle si elle n'est pas encore fixée.
+  final DateTime? date;
 
   String get id => '${source['id']}';
 }
@@ -102,6 +106,7 @@ Activite lireRendezVous(Map<String, dynamic> r, DateTime maintenant) {
     ton: ton,
     enCours: enCours,
     quand: _quand(r['debut']),
+    date: debut,
     lignes: [?_t(m['specialite']), ?_t(m['adresse'])],
     note: propose
         ? 'Créneau proposé : ${_quand(proposition['debut'])}. À accepter avant ${_quand(proposition['expire_le']) ?? 'son expiration'}.'
@@ -167,6 +172,7 @@ Activite lireReservation(Map<String, dynamic> r) {
     ton: ton,
     enCours: enCours,
     quand: r['cree_le'] == null ? null : 'Demandée ${_quand(r['cree_le'])}',
+    date: _d(r['cree_le']),
     lignes: [
       for (final l in lignes)
         '${l['quantite']} × ${[?_t(l['nom']), ?_t(l['dosage'])].join(' ')}'
@@ -223,6 +229,10 @@ Activite lireSoin(Map<String, dynamic> d, List<dynamic> visites, DateTime mainte
   final soins = [for (final n in (d['soins'] as List?) ?? const []) '$n'];
   final commence = siennes.any((v) => const ['en_route', 'en_cours', 'realisee'].contains(v['statut']));
   final n = (d['nb_occurrences'] as num?)?.toInt() ?? 1;
+  final dateSoin = _d(prochaine?['debut_prevu']) ??
+      _d(siennes.lastOrNull?['debut_prevu']) ??
+      _d(d['date_souhaitee']) ??
+      (s == 'en_attente' ? null : _d(d['cree_le']));
   return Activite(
     genre: GenreActivite.soin,
     source: d,
@@ -231,6 +241,7 @@ Activite lireSoin(Map<String, dynamic> d, List<dynamic> visites, DateTime mainte
     ton: ton,
     enCours: s == 'en_attente' || s == 'acceptee',
     quand: _quand(prochaine?['debut_prevu']) ?? _quand(siennes.lastOrNull?['debut_prevu']) ?? _quand(d['date_souhaitee']) ?? (s == 'en_attente' ? 'Dès que possible' : _quand(d['cree_le'])),
+    date: dateSoin,
     lignes: [
       if (infirmier.isNotEmpty) 'Infirmier : $infirmier',
       if (n > 1) '$n visites, ${d['recurrence'] == 'hebdomadaire' ? 'une par semaine' : 'une par jour'}',
@@ -265,6 +276,7 @@ Activite lireAlerte(Map<String, dynamic> a, DateTime maintenant) {
     ton: ton,
     enCours: active,
     quand: s == 'notifiee' ? _quand(a['notifiee_le']) : (a['cree_le'] == null ? null : 'Créée ${_quand(a['cree_le'])}'),
+    date: _d(s == 'notifiee' ? a['notifiee_le'] : a['cree_le']),
     lignes: [pharmacie ?? (a['rayon_km'] == null ? 'Toutes les pharmacies' : 'Pharmacies à moins de ${a['rayon_km']} km')],
     note: active && expire != null ? 'Suivi jusqu’au ${dateCourte(expire)}.' : null,
     actions: [if (active) ActionActivite.annuler, if (s == 'notifiee') ActionActivite.chercherAilleurs],

@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+import '../../widgets/message_pharmacie.dart';
 
 SupabaseClient get _db => Supabase.instance.client;
 
@@ -11,7 +12,7 @@ Future<Map<String, dynamic>?> _pharmacie() =>
     _db.from('pharmacie').select(_colonnes).maybeSingle();
 
 void _message(BuildContext c, String t) =>
-    ScaffoldMessenger.of(c).showSnackBar(SnackBar(content: Text(t)));
+    ScaffoldMessenger.of(c).showSnackBar(messagePharmacie(t));
 
 const _vert = Color(0xFF0B8A6F);
 const _clair = Color(0xFFE3F4EF);
@@ -31,7 +32,7 @@ class _EcranCaisseState extends State<EcranCaisse> {
   Future<void> _generer() async {
     final oui = await showDialog<bool>(
       context: context,
-      builder: (c) => AlertDialog(
+      builder: (c) => DialoguePharmacie(
         title: const Text('Générer une nouvelle clé ?'),
         content: const Text('L’ancienne clé cessera de fonctionner.'),
         actions: [
@@ -53,7 +54,7 @@ class _EcranCaisseState extends State<EcranCaisse> {
       await showDialog<void>(
         context: context,
         barrierDismissible: false,
-        builder: (c) => AlertDialog(
+        builder: (c) => DialoguePharmacie(
           title: const Text('Copiez la clé maintenant'),
           content: SelectableText('$cle\n\nElle ne sera plus affichée.'),
           actions: [

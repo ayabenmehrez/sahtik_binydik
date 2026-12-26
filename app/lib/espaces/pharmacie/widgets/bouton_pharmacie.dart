@@ -33,9 +33,15 @@ class BoutonPharmacie extends StatelessWidget {
         : Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Text(texte,
-                  style: const TextStyle(
-                      fontSize: 16, fontWeight: FontWeight.w600)),
+              Flexible(
+                child: Text(texte,
+                    maxLines: 2,
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(
+                        fontSize: 16,
+                        height: 1.2,
+                        fontWeight: FontWeight.w600)),
+              ),
               if (icone != null) ...[
                 const SizedBox(width: 8),
                 Icon(icone, size: 20),

@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../../../../core/notifications/push_service.dart';
 import '../../models/donnees_accueil.dart';
 import '../../models/depot_stock.dart';
 import '../../models/depot_reservations.dart';
@@ -8,6 +9,7 @@ import '../../models/depot_accueil.dart';
 import '../../theme/theme_pharmacie.dart';
 import '../../widgets/elements_pastel.dart';
 import '../../widgets/graphique_courbe.dart';
+import '../../widgets/habillage_pharmacie.dart' show MarquePharmacie;
 import '../reservations/ecran_detail_reservation.dart';
 import '../reservations/kanban_reservations.dart';
 import '../stock/ecran_stock.dart';
@@ -18,7 +20,8 @@ import 'section_statistiques.dart';
 import '../gestion/ecran_profil.dart';
 import '../gestion/ecran_parametres.dart';
 import '../gestion/ecran_caisse.dart';
-import '../vente/ecran_vente.dart'; // adaptez au dossier réel de ecran_vente.dart
+import '../vente/ecran_vente.dart';
+import '../../widgets/message_pharmacie.dart'; // adaptez au dossier réel de ecran_vente.dart
 
 class _Entree {
   const _Entree(this.libelle, this.icone, this.couleur);
@@ -47,9 +50,10 @@ Pastel _couleurAlerte(String niveau) => switch (niveau) {
       _ => Pastel.turquoise,
     };
 
-/// Déconnexion : la racine réaffiche alors l'accueil visiteur.
+/// Déconnexion puis retour à la première page de l'app.
 Future<void> _deconnecter(BuildContext context) async {
   final navigateur = Navigator.of(context);
+  await ServicePush.instance.avantDeconnexion();
   await Supabase.instance.client.auth.signOut();
   navigateur.popUntil((r) => r.isFirst);
 }
@@ -98,7 +102,7 @@ class _EcranTableauBordState extends State<EcranTableauBord> {
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text('Tableau de bord : lecture impossible ($e)')));
+            messagePharmacie('Tableau de bord : lecture impossible ($e)'));
       }
     }
   }
@@ -122,7 +126,7 @@ class _EcranTableauBordState extends State<EcranTableauBord> {
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text('Réservations : lecture impossible ($e)')));
+            messagePharmacie('Réservations : lecture impossible ($e)'));
       }
     }
   }
@@ -236,34 +240,14 @@ class _Marque extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Container(
-          width: 36,
-          height: 36,
-          decoration: BoxDecoration(
-              color: Pastel.menthe.accent,
-              borderRadius: BorderRadius.circular(11)),
-          child: const Icon(Icons.volunteer_activism_rounded,
-              color: Colors.white, size: 21),
-        ),
-        const SizedBox(width: 10),
-        Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text('sa7tik bin ydik',
-                style: TextStyle(
-                    fontSize: 14,
-                    fontWeight: FontWeight.w800,
-                    color: Pastel.menthe.texte)),
-            const Text('PharmaConnect',
-                style: TextStyle(
-                    fontSize: 11, color: CouleursPharmacie.texteDoux)),
-          ],
-        ),
-      ],
+    // La même marque que sur la page de bienvenue, réduite pour la barre.
+    return const SizedBox(
+      height: 50,
+      child: FittedBox(
+        fit: BoxFit.scaleDown,
+        alignment: Alignment.centerLeft,
+        child: MarquePharmacie(0.8),
+      ),
     );
   }
 }

@@ -5,7 +5,7 @@ import 'carte_publique.dart';
 import '../espaces/client/authentification/page_connexion_client.dart';
 import '../espaces/infirmier/authentification/page_connexion_infirmier.dart';
 import '../espaces/medecin/authentification/page_connexion_medecin.dart';
-import '../espaces/pharmacie/authentification/page_connexion_pharmacie.dart';
+import '../espaces/pharmacie/ecrans/auth/ecran_bienvenue.dart' as auth_pharmacie;
 import '../espaces/client/authentification/page_inscription_client.dart';
 import 'connexion.dart';
 import 'marque.dart';
@@ -63,7 +63,7 @@ class _AccueilVisiteurState extends State<AccueilVisiteur> {
                 : const PageConnexionClient(),
             const SafeArea(child: Material(type: MaterialType.transparency, child: BackButton())),
           ]),
-        RoleUtilisateur.pharmacien => const PageConnexionPharmacie(),
+        RoleUtilisateur.pharmacien => const auth_pharmacie.EcranBienvenue(),
         RoleUtilisateur.medecin => const PageConnexionMedecin(),
         RoleUtilisateur.infirmier => const PageConnexionInfirmier(),
         null => EcranConnexion(inscriptionInitiale: inscription),

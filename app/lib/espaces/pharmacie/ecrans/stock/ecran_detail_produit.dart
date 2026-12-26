@@ -6,6 +6,7 @@ import '../../models/donnees_stock.dart';
 import '../../theme/theme_pharmacie.dart';
 import '../../widgets/elements_pastel.dart';
 import 'ecran_reception_lot.dart';
+import '../../widgets/message_pharmacie.dart';
 
 String _prixTexte(double v) => '${v.toStringAsFixed(3).replaceAll('.', ',')} DT';
 
@@ -31,7 +32,7 @@ class _EtatDetailProduit extends State<EcranDetailProduit> {
   }
 
   void _message(String t) => ScaffoldMessenger.of(context)
-      .showSnackBar(SnackBar(content: Text(t)));
+      .showSnackBar(messagePharmacie(t));
 
   /// Relit le produit depuis la base (les identifiants viennent du chargement).
   Future<void> _recharger() async {
@@ -60,7 +61,7 @@ class _EtatDetailProduit extends State<EcranDetailProduit> {
     if (bloquer && apres.physique < _p.reserve) {
       final ok = await showDialog<bool>(
         context: context,
-        builder: (ctx) => AlertDialog(
+        builder: (ctx) => DialoguePharmacie(
           title: const Text('Des boîtes sont réservées'),
           content: Text(
               '${_p.reserve} boîte${_p.reserve > 1 ? 's sont réservées' : ' est réservée'}. '
@@ -454,7 +455,7 @@ class _EtatDialogueTarif extends State<_DialogueTarif> {
 
   @override
   Widget build(BuildContext context) {
-    return AlertDialog(
+    return DialoguePharmacie(
       title: const Text('Prix et seuil d\'alerte'),
       content: Column(
         mainAxisSize: MainAxisSize.min,

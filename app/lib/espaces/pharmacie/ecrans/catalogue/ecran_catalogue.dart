@@ -4,6 +4,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../models/depot_stock.dart';
 import '../../models/donnees_stock.dart';
 import '../../widgets/scanner_camera.dart';
+import '../../widgets/message_pharmacie.dart';
 
 /// Ouvre le formulaire, avec le code déjà rempli s'il vient d'un scan.
 Future<void> ajouterMedicament(BuildContext context, [String code = '']) =>
@@ -91,7 +92,7 @@ class _EtatFormulaire extends State<_Formulaire> {
   }
 
   void _message(String t) => ScaffoldMessenger.of(context)
-      .showSnackBar(SnackBar(content: Text(t)));
+      .showSnackBar(messagePharmacie(t));
 
   Future<void> _scanner() async {
     final code = await scannerAvecCamera(context);

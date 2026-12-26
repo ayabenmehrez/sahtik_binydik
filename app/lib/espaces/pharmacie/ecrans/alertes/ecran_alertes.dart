@@ -4,6 +4,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../models/donnees_stock.dart';
 import '../../theme/theme_pharmacie.dart';
 import '../../widgets/elements_pastel.dart';
+import '../../widgets/message_pharmacie.dart';
 
 SupabaseClient get _db => Supabase.instance.client;
 
@@ -90,7 +91,7 @@ class _EtatAlertes extends State<EcranAlertes> {
   }
 
   void _message(String t) => ScaffoldMessenger.of(context)
-      .showSnackBar(SnackBar(content: Text(t)));
+      .showSnackBar(messagePharmacie(t));
 
   Future<void> _corriger(String id, String action) async {
     try {

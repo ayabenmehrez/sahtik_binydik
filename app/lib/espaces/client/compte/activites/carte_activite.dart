@@ -13,6 +13,82 @@ const _icones = {
 
 IconData iconeGenre(GenreActivite g) => _icones[g]!;
 
+const _joursLongs = ['Lundi', 'Mardi', 'Mercredi', 'Jeudi', 'Vendredi', 'Samedi', 'Dimanche'];
+const _moisCourts = ['JANV.', 'FÉVR.', 'MARS', 'AVR.', 'MAI', 'JUIN', 'JUIL.', 'AOÛT', 'SEPT.', 'OCT.', 'NOV.', 'DÉC.'];
+
+/// Heure de Tunis, comme dans le reste de l'application.
+DateTime _heureTunis(DateTime d) => d.toUtc().add(const Duration(hours: 1));
+
+/// La vignette donne déjà le jour et le mois : la ligne ne répète que le jour
+/// de la semaine et l'heure.
+String _moment(Activite a) {
+  final d = a.date;
+  if (d == null) return a.quand!;
+  final t = _heureTunis(d);
+  String z(int n) => n.toString().padLeft(2, '0');
+  final jour = _joursLongs[t.weekday - 1];
+  final heure = '${z(t.hour)}:${z(t.minute)}';
+  return switch (a.genre) {
+    GenreActivite.reservation => 'Demandée ${jour.toLowerCase()} à $heure',
+    GenreActivite.alerte => '${a.statut == 'Médicament revenu' ? 'Revenu' : 'Créée'} ${jour.toLowerCase()} à $heure',
+    _ => '$jour à $heure',
+  };
+}
+
+/// Feuille de calendrier : mois en bandeau, grand numéro du jour, année.
+class _VignetteDate extends StatelessWidget {
+  const _VignetteDate({required this.date, required this.enCours});
+
+  final DateTime date;
+  final bool enCours;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = _heureTunis(date);
+    final teinte = enCours ? Teintes.cobalt : Teintes.encreDouce;
+    return Semantics(
+      label: '${t.day} ${_moisCourts[t.month - 1].toLowerCase()} ${t.year}',
+      excludeSemantics: true,
+      child: Container(
+        width: 62,
+        clipBehavior: Clip.antiAlias,
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(color: Teintes.filet),
+          boxShadow: [BoxShadow(color: teinte.withValues(alpha: .14), blurRadius: 12, offset: const Offset(0, 4))],
+        ),
+        child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          Container(
+            padding: const EdgeInsets.symmetric(vertical: 4),
+            decoration: BoxDecoration(
+              gradient: LinearGradient(colors: enCours ? const [Teintes.cobaltFonce, Teintes.cobalt] : [teinte, teinte]),
+            ),
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text(_moisCourts[t.month - 1], style: const TextStyle(fontSize: 11, height: 1.2, letterSpacing: .8, fontWeight: FontWeight.w800, color: Colors.white)),
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(2, 6, 2, 6),
+            child: Column(children: [
+              FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text('${t.day}', style: TextStyle(fontSize: 25, height: 1, fontWeight: FontWeight.w800, color: enCours ? Teintes.encre : Teintes.encreDouce)),
+              ),
+              const SizedBox(height: 3),
+              FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text('${t.year}', style: const TextStyle(fontSize: 10.5, height: 1.1, fontWeight: FontWeight.w600, color: Teintes.encreDouce)),
+              ),
+            ]),
+          ),
+        ]),
+      ),
+    );
+  }
+}
+
 /// Appeler et itinéraire : seulement si la base donne le numéro ou la position.
 List<Widget> boutonsContact(BuildContext context, {String? telephone, (double, double)? position}) => [
       if (telephone != null)
@@ -51,12 +127,15 @@ class CarteActivite extends StatelessWidget {
         decoration: BoxDecoration(border: Border(left: BorderSide(color: a.ton, width: 5))),
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Container(
-              width: 46,
-              height: 46,
-              decoration: BoxDecoration(color: teinte.withValues(alpha: .10), borderRadius: BorderRadius.circular(15)),
-              child: Icon(iconeGenre(a.genre), size: 23, color: teinte),
-            ),
+            if (a.date case final date?)
+              _VignetteDate(date: date, enCours: a.enCours)
+            else
+              Container(
+                width: 62,
+                height: 62,
+                decoration: BoxDecoration(color: teinte.withValues(alpha: .10), borderRadius: BorderRadius.circular(16)),
+                child: Icon(iconeGenre(a.genre), size: 27, color: teinte),
+              ),
             const SizedBox(width: 14),
             Expanded(
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -76,7 +155,7 @@ class CarteActivite extends StatelessWidget {
                   Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
                     const Padding(padding: EdgeInsets.only(top: 2), child: Icon(Icons.schedule_rounded, size: 15, color: Teintes.cobalt)),
                     const SizedBox(width: 6),
-                    Expanded(child: Text(a.quand!, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: Teintes.encre))),
+                    Expanded(child: Text(_moment(a), style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: Teintes.encre))),
                   ]),
                 ],
                 for (final l in a.lignes) Padding(padding: const EdgeInsets.only(top: 4), child: Text(l, style: const TextStyle(fontSize: 13.5, height: 1.35, color: Teintes.encreDouce))),
