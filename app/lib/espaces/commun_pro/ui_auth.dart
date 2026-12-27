@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'animations.dart';
 import 'palette.dart';
@@ -8,8 +8,8 @@ Route<T> routeDouce<T>(Widget page) {
   return PageRouteBuilder<T>(
     transitionDuration: const Duration(milliseconds: 350),
     reverseTransitionDuration: const Duration(milliseconds: 250),
-    pageBuilder: (_, __, ___) => page,
-    transitionsBuilder: (_, a, __, child) {
+    pageBuilder: (_, _, _) => page,
+    transitionsBuilder: (_, a, _, child) {
       final c = CurvedAnimation(parent: a, curve: Curves.easeOutCubic);
       return FadeTransition(
         opacity: c,

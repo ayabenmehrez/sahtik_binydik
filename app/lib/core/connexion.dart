@@ -60,13 +60,13 @@ class _Espace {
     ),
     RoleUtilisateur.medecin => const _Espace(
       'Espace Médecin',
-      'Connexion cabinet',
-      "Accédez à votre agenda, aux demandes de rendez-vous et à l'historique de vos patients.",
+      'Connexion Médecin',
+      'Bienvenue dans votre espace professionnel. Gérez votre cabinet, vos consultations et le suivi de vos patients en toute simplicité.',
       Icons.medical_services_rounded,
       [
-        (Icons.calendar_month_rounded, 'Agenda du cabinet'),
+        (Icons.calendar_month_rounded, 'Gestion de votre agenda'),
         (Icons.event_available_rounded, 'Demandes de rendez-vous'),
-        (Icons.monitor_heart_rounded, 'Historique patient partagé'),
+        (Icons.folder_shared_rounded, 'Dossiers médicaux des patients'),
       ],
     ),
     RoleUtilisateur.infirmier => const _Espace(
@@ -197,6 +197,45 @@ class _EcranConnexionState extends State<EcranConnexion> {
     }
   }
 
+  /// Envoie un lien de réinitialisation du mot de passe via Supabase.
+  Future<void> _motDePasseOublie() async {
+    final email = _email.text.trim();
+    if (!email.contains('@') || !email.contains('.')) {
+      setState(() {
+        _messageSucces = false;
+        _message = 'Saisissez votre adresse e-mail pour recevoir le lien de réinitialisation.';
+      });
+      return;
+    }
+
+    setState(() {
+      _chargement = true;
+      _message = null;
+    });
+    try {
+      await supabase.auth.resetPasswordForEmail(email);
+      if (!mounted) return;
+      setState(() {
+        _messageSucces = true;
+        _message = 'Si cette adresse possède un compte, un lien de réinitialisation vient de lui être envoyé.';
+      });
+    } on AuthException catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _messageSucces = false;
+        _message = e.message;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _messageSucces = false;
+        _message = 'Impossible d’envoyer le lien. Vérifiez votre connexion puis réessayez.';
+      });
+    } finally {
+      if (mounted) setState(() => _chargement = false);
+    }
+  }
+
   String? _obligatoire(String? v) =>
       (v == null || v.trim().isEmpty) ? 'Champ obligatoire' : null;
 
@@ -214,13 +253,28 @@ class _EcranConnexionState extends State<EcranConnexion> {
                 children: [
                   _barreRetour(context),
                   Expanded(
-                    child: Center(
-                      child: SingleChildScrollView(
-                        padding: const EdgeInsets.fromLTRB(24, 8, 24, 32),
-                        child: ConstrainedBox(
-                          constraints: const BoxConstraints(maxWidth: 440),
-                          child: formulaire,
-                        ),
+                    child: SingleChildScrollView(
+                      padding: const EdgeInsets.fromLTRB(18, 8, 18, 28),
+                      child: Column(
+                        children: [
+                          // Sur mobile, le panneau médecin devient une bannière
+                          // au-dessus du formulaire. Les autres espaces gardent
+                          // leur présentation actuelle.
+                          if (_role == RoleUtilisateur.medecin) ...[
+                            _PanneauMarque(
+                              espace: _espace,
+                              couleur: _couleur,
+                              compact: true,
+                            ),
+                            const SizedBox(height: 24),
+                          ],
+                          Center(
+                            child: ConstrainedBox(
+                              constraints: const BoxConstraints(maxWidth: 440),
+                              child: formulaire,
+                            ),
+                          ),
+                        ],
                       ),
                     ),
                   ),
@@ -228,33 +282,68 @@ class _EcranConnexionState extends State<EcranConnexion> {
               ),
             );
           }
-          return Row(
+          return Stack(
+            clipBehavior: Clip.none,
             children: [
-              Expanded(
-                flex: 5,
-                child: _PanneauMarque(espace: _espace, couleur: _couleur),
-              ),
-              Expanded(
-                flex: 6,
-                child: SafeArea(
-                  child: Column(
-                    children: [
-                      _barreRetour(context),
-                      Expanded(
-                        child: Center(
-                          child: SingleChildScrollView(
-                            padding: const EdgeInsets.all(40),
-                            child: ConstrainedBox(
-                              constraints: const BoxConstraints(maxWidth: 420),
-                              child: formulaire,
+              Row(
+                children: [
+                  Expanded(
+                    flex: 5,
+                    child: _PanneauMarque(espace: _espace, couleur: _couleur),
+                  ),
+                  Expanded(
+                    flex: 6,
+                    child: SafeArea(
+                      child: Column(
+                        children: [
+                          _barreRetour(context),
+                          Expanded(
+                            child: Center(
+                              child: SingleChildScrollView(
+                                padding: const EdgeInsets.all(40),
+                                child: ConstrainedBox(
+                                  constraints: const BoxConstraints(maxWidth: 420),
+                                  child: formulaire,
+                                ),
+                              ),
                             ),
                           ),
-                        ),
+                        ],
                       ),
-                    ],
+                    ),
+                  ),
+                ],
+              ),
+
+              // Photo du médecin au premier plan, centrée sur la séparation
+              // entre les deux panneaux. La position dépend de la largeur réelle.
+              if (_role == RoleUtilisateur.medecin)
+                Positioned(
+                  left: (c.maxWidth * 5 / 11) - 250,
+                  top: c.maxHeight * 0.12,
+                  width: 500,
+                  height: c.maxHeight * 0.76,
+                  child: IgnorePointer(
+                    child: Image.asset(
+                      'medecin_auth.png',
+                      key: const ValueKey('photo-medecin-separation'),
+                      width: 500,
+                      height: c.maxHeight * 0.76,
+                      fit: BoxFit.contain,
+                      alignment: Alignment.center,
+                      errorBuilder: (context, error, stackTrace) {
+                        debugPrint('Erreur chargement medecin_auth.png: $error');
+                        return const Center(
+                          child: Icon(
+                            Icons.broken_image_outlined,
+                            color: Colors.red,
+                            size: 56,
+                          ),
+                        );
+                      },
+                    ),
                   ),
                 ),
-              ),
             ],
           );
         },
@@ -292,9 +381,11 @@ class _EcranConnexionState extends State<EcranConnexion> {
         children: [
           Align(
             alignment: Alignment.centerLeft,
-            child: _espace == null
-                ? const PictogrammeLogo(taille: 48)
-                : Container(
+            child: _role == RoleUtilisateur.medecin
+                ? const _LogoSa7tikAuth(taille: 54)
+                : _espace == null
+                    ? const PictogrammeLogo(taille: 48)
+                    : Container(
                     width: 48,
                     height: 48,
                     decoration: BoxDecoration(
@@ -404,7 +495,16 @@ class _EcranConnexionState extends State<EcranConnexion> {
             validator: (v) =>
                 (v == null || v.length < 8) ? '8 caractères minimum' : null,
           ),
-          const SizedBox(height: 20),
+          if (!_inscription)
+            Align(
+              alignment: Alignment.centerRight,
+              child: TextButton(
+                onPressed: _chargement ? null : _motDePasseOublie,
+                style: TextButton.styleFrom(foregroundColor: _couleur),
+                child: const Text('Mot de passe oublié ?'),
+              ),
+            ),
+          const SizedBox(height: 12),
           if (_message != null)
             Container(
               margin: const EdgeInsets.only(bottom: 16),
@@ -515,55 +615,66 @@ class _EcranConnexionState extends State<EcranConnexion> {
   }
 }
 
-/// Panneau de gauche (grand écran) : la marque, ou l'espace choisi sur l'accueil.
+/// Panneau de gauche : même forme courbe pour les espaces professionnels.
 class _PanneauMarque extends StatelessWidget {
-  const _PanneauMarque({required this.espace, required this.couleur});
+  const _PanneauMarque({
+    required this.espace,
+    required this.couleur,
+    this.compact = false,
+  });
+
   final _Espace? espace;
   final Color couleur;
+  final bool compact;
 
   @override
   Widget build(BuildContext context) {
-    final t = Theme.of(context).textTheme;
     final e = espace;
-    final points =
-        e?.points ??
-        const [
-          (Icons.verified_user_rounded, 'Identité des professionnels vérifiée'),
-          (Icons.lock_rounded, 'Vos documents restent privés'),
-          (
-            Icons.notifications_active_rounded,
-            'Rappels et alertes en temps utile',
-          ),
-        ];
+    final estMedecin = e?.nom == 'Espace Médecin';
     final fonce = Color.lerp(couleur, Colors.black, 0.35)!;
     final nuit = Color.lerp(couleur, const Color(0xFF020617), 0.72)!;
-    return Container(
-      decoration: BoxDecoration(
-        gradient: LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: e == null
-              ? const [
-                  Color(0xFF13A892),
-                  Couleurs.primaireFonce,
-                  Color(0xFF07473F),
-                ]
-              : [couleur, fonce, nuit],
-        ),
+
+    final decoration = BoxDecoration(
+      gradient: LinearGradient(
+        begin: Alignment.topLeft,
+        end: Alignment.bottomRight,
+        colors: e == null
+            ? const [
+                Color(0xFF13A892),
+                Couleurs.primaireFonce,
+                Color(0xFF07473F),
+              ]
+            : [couleur, fonce, nuit],
       ),
-      padding: const EdgeInsets.all(48),
-      child: Column(
+      borderRadius: compact ? BorderRadius.circular(26) : BorderRadius.zero,
+    );
+
+    Widget contenu(double hauteurPhoto, double tailleCercle, {bool afficherPhoto = true}) {
+      final t = Theme.of(context).textTheme;
+      final points = e?.points ??
+          const [
+            (Icons.verified_user_rounded, 'Identité des professionnels vérifiée'),
+            (Icons.lock_rounded, 'Vos documents restent privés'),
+            (Icons.notifications_active_rounded, 'Rappels et alertes en temps utile'),
+          ];
+
+      return Column(
+        mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Logo(clair: true),
-          const Spacer(),
+          estMedecin
+              ? const _LogoSa7tikAuth(clair: true)
+              : const Logo(clair: true),
+          const SizedBox(height: 18),
           if (e != null) ...[
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
               decoration: BoxDecoration(
                 color: Colors.white.withValues(alpha: 0.14),
                 borderRadius: BorderRadius.circular(100),
-                border: Border.all(color: Colors.white.withValues(alpha: 0.25)),
+                border: Border.all(
+                  color: Colors.white.withValues(alpha: 0.25),
+                ),
               ),
               child: Row(
                 mainAxisSize: MainAxisSize.min,
@@ -582,24 +693,65 @@ class _PanneauMarque extends StatelessWidget {
                 ],
               ),
             ),
-            const SizedBox(height: 20),
+            const SizedBox(height: 14),
           ],
           Text(
-            e == null ? 'Votre santé,\nà portée de main.' : e.titre,
-            style: t.displaySmall?.copyWith(color: Colors.white),
+            e == null ? 'Votre santé,\nà portée de main.' : e.nom,
+            style: (compact ? t.headlineMedium : t.displaySmall)
+                ?.copyWith(color: Colors.white),
           ),
-          const SizedBox(height: 20),
+          const SizedBox(height: 10),
           Text(
-            e?.texte ?? 'Pharmacies, médecins et infirmiers vérifiés, réunis dans une seule application.',
+            e?.texte ??
+                'Pharmacies, médecins et infirmiers vérifiés, réunis dans une seule application.',
             style: t.bodyLarge?.copyWith(
-              color: Colors.white.withValues(alpha: 0.85),
+              color: Colors.white.withValues(alpha: 0.88),
             ),
           ),
-          const SizedBox(height: 32),
+          if (estMedecin && afficherPhoto) ...[
+            const SizedBox(height: 12),
+            SizedBox(
+              height: hauteurPhoto,
+              width: double.infinity,
+              child: Stack(
+                alignment: Alignment.center,
+                children: [
+                  // Le cercle clair est derrière la personne, pas le bord bleu.
+                  SizedBox(
+                    width: tailleCercle,
+                    height: tailleCercle,
+                    child: const DecoratedBox(
+                      decoration: BoxDecoration(
+                        color: Color(0xFFE5F3FF),
+                        shape: BoxShape.circle,
+                      ),
+                    ),
+                  ),
+                  Align(
+                    alignment: Alignment.bottomCenter,
+                    child: Image.asset(
+                      'medecin_auth.png',
+                      height: hauteurPhoto,
+                      fit: BoxFit.contain,
+                      alignment: Alignment.bottomCenter,
+                      errorBuilder: (context, error, stackTrace) =>
+                          const Icon(
+                        Icons.medical_services_rounded,
+                        color: Colors.white,
+                        size: 76,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+          const SizedBox(height: 14),
           for (final (icone, texte) in points)
             Padding(
-              padding: const EdgeInsets.only(bottom: 14),
+              padding: const EdgeInsets.only(bottom: 9),
               child: Row(
+                crossAxisAlignment: CrossAxisAlignment.center,
                 children: [
                   Container(
                     padding: const EdgeInsets.all(8),
@@ -610,23 +762,115 @@ class _PanneauMarque extends StatelessWidget {
                     child: Icon(icone, color: Colors.white, size: 18),
                   ),
                   const SizedBox(width: 12),
-                  Text(
-                    texte,
-                    style: t.titleSmall?.copyWith(
-                      color: Colors.white,
-                      fontWeight: FontWeight.w600,
+                  Expanded(
+                    child: Text(
+                      texte,
+                      style: t.titleSmall?.copyWith(
+                        color: Colors.white,
+                        fontWeight: FontWeight.w600,
+                      ),
                     ),
                   ),
                 ],
               ),
             ),
-          const Spacer(),
-          Text(
-            'Urgence : 190 (SAMU) · 198 (Protection civile)',
-            style: t.bodySmall?.copyWith(color: Colors.white70),
-          ),
+          if (!compact) ...[
+            const SizedBox(height: 6),
+            Text(
+              'Urgence : 190 (SAMU) · 198 (Protection civile)',
+              style: t.bodySmall?.copyWith(color: Colors.white70),
+            ),
+          ],
         ],
+      );
+    }
+
+    // Sur mobile, le panneau reste une carte arrondie et prend sa hauteur naturelle.
+    if (compact) {
+      return Container(
+        width: double.infinity,
+        decoration: decoration,
+        padding: const EdgeInsets.all(22),
+        child: contenu(205, 190, afficherPhoto: true),
+      );
+    }
+
+    // Sur ordinateur, le panneau remplit la hauteur disponible.
+    // Le scroll interne évite tout débordement jaune/noir en bas.
+    return ClipPath(
+      clipper: e != null ? _DemiCercleDroiteClipper() : null,
+      child: SizedBox.expand(
+        child: DecoratedBox(
+          decoration: decoration,
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              final hauteur = constraints.maxHeight;
+              final hauteurPhoto = hauteur < 780 ? 175.0 : 215.0;
+              final tailleCercle = hauteur < 780 ? 185.0 : 225.0;
+              return SingleChildScrollView(
+                padding: const EdgeInsets.fromLTRB(32, 28, 58, 24),
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(
+                    minHeight: (hauteur - 52).clamp(0.0, double.infinity).toDouble(),
+                  ),
+                  child: contenu(hauteurPhoto, tailleCercle, afficherPhoto: false),
+                ),
+              );
+            },
+          ),
+        ),
       ),
+    );
+  }
+}
+
+/// Logo Sa7tik binydik utilisé sur l'écran de connexion du médecin.
+class _LogoSa7tikAuth extends StatelessWidget {
+  const _LogoSa7tikAuth({this.taille = 54, this.clair = false});
+
+  final double taille;
+  final bool clair;
+
+  @override
+  Widget build(BuildContext context) {
+    final couleur = clair ? Colors.white : Couleurs.encre;
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Image.asset(
+          'logo_healthconnect.webp',
+          width: taille,
+          height: taille,
+          fit: BoxFit.contain,
+          filterQuality: FilterQuality.high,
+        ),
+        SizedBox(width: taille * 0.18),
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              'Sa7tik binydik',
+              style: TextStyle(
+                color: couleur,
+                fontSize: taille * 0.34,
+                fontWeight: FontWeight.w800,
+                height: 1.05,
+              ),
+            ),
+            const SizedBox(height: 3),
+            Text(
+              'صحتك بين يديك',
+              textDirection: TextDirection.rtl,
+              style: TextStyle(
+                color: couleur.withValues(alpha: 0.85),
+                fontSize: taille * 0.22,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ],
+        ),
+      ],
     );
   }
 }
@@ -677,4 +921,33 @@ class _BadgeRole extends StatelessWidget {
       ),
     );
   }
+}
+class _DemiCercleDroiteClipper extends CustomClipper<Path> {
+  @override
+  Path getClip(Size size) {
+    final path = Path();
+    const departX = 0.82;
+    final rayonX = size.width * (1 - departX);
+    final controleX = size.width * departX + rayonX * (4 / 3);
+
+    // Bord supérieur droit, puis une demi-ellipse bleue convexe vers la droite.
+    path
+      ..moveTo(0, 0)
+      ..lineTo(size.width * departX, 0)
+      ..cubicTo(
+        controleX,
+        0,
+        controleX,
+        size.height,
+        size.width * departX,
+        size.height,
+      )
+      ..lineTo(0, size.height)
+      ..close();
+
+    return path;
+  }
+
+  @override
+  bool shouldReclip(covariant CustomClipper<Path> oldClipper) => false;
 }

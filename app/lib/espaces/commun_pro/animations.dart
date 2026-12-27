@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'palette.dart';
 
 /// Fait apparaître son contenu en fondu + glissement, décalé selon `rang`.

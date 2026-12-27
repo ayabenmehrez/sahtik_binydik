@@ -1,5 +1,4 @@
-import 'package:flutter/material.dart';
-
+import 'package:material_ui/material_ui.dart';
 /// Palette de l'équipe (bleus relevés sur l'image), partagée par tous les espaces.
 abstract final class Pal {
   static const b0 = Color(0xFFCDE9F5);

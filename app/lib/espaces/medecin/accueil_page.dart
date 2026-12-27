@@ -1,6 +1,5 @@
 
-import 'package:flutter/material.dart';
-
+import 'package:material_ui/material_ui.dart';
 import '../commun_pro/animations.dart';
 import '../commun_pro/palette.dart';
 import '../commun_pro/appel_fonction.dart';
@@ -221,97 +220,130 @@ class _PageAccueilMedecinState extends State<PageAccueilMedecin> {
         .where((r) => r.statut == 'termine')
         .length;
 
-    return RefreshIndicator(
-      color: Pal.b4,
-      onRefresh: () async {
-        _recharger();
-        await _futur;
-      },
-      child: ListView(
-        padding: const EdgeInsets.fromLTRB(18, 12, 18, 28),
-        children: [
-          Apparition(
-            rang: 0,
-            child: _entete(donnees.profil),
-          ),
-          const SizedBox(height: 20),
-
-          Apparition(
-            rang: 1,
-            child: _carteProchain(prochain),
-          ),
-          const SizedBox(height: 22),
-
-          Apparition(
-            rang: 2,
-            child: _titreSection(
-              'Vue d’ensemble',
-              'Votre activité',
+    
+return LayoutBuilder(
+  builder: (context, constraints) {
+    return Container(
+      width: double.infinity,
+      decoration: const BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [
+            Color(0xFFF0F7FF),
+            Color(0xFFF8FBFF),
+            Color(0xFFF3F8FD),
+          ],
+        ),
+      ),
+      child: RefreshIndicator(
+        color: Pal.b4,
+        onRefresh: () async {
+          _recharger();
+          await _futur;
+        },
+        child: ListView(
+          padding: const EdgeInsets.fromLTRB(18, 16, 18, 30),
+          children: [
+            // EN-TÊTE
+            Apparition(
+              rang: 0,
+              child: _entete(donnees.profil),
             ),
-          ),
-          const SizedBox(height: 12),
+            const SizedBox(height: 20),
 
-          _filtres(),
-          const SizedBox(height: 14),
-
-          Apparition(
-            rang: 3,
-            child: _statistiques(
-              confirmes,
-              demandes,
-              termines,
+            // PROCHAIN RENDEZ-VOUS
+            Apparition(
+              rang: 1,
+              child: _carteProchain(prochain),
             ),
-          ),
-          const SizedBox(height: 24),
+            const SizedBox(height: 22),
 
-          Apparition(
-            rang: 4,
-            child: _titreSection(
-              'Votre agenda',
-              'Sélectionnez un jour',
+            // VUE D'ENSEMBLE
+            Apparition(
+              rang: 2,
+              child: _titreSection(
+                'Vue d’ensemble',
+                'Votre activité',
+              ),
             ),
-          ),
-          const SizedBox(height: 14),
+            const SizedBox(height: 12),
 
-          _semaine(),
-          const SizedBox(height: 22),
+            // FILTRES
+            _filtres(),
+            const SizedBox(height: 14),
 
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              const Text(
-                'Programme du jour',
-                style: TextStyle(
-                  fontSize: 19,
-                  fontWeight: FontWeight.w700,
-                  color: Pal.b8,
+            // STATISTIQUES RESPONSIVES
+            Apparition(
+              rang: 3,
+              child: _statistiques(
+                confirmes,
+                demandes,
+                termines,
+              ),
+            ),
+            const SizedBox(height: 24),
+
+            // AGENDA
+            Apparition(
+              rang: 4,
+              child: _titreSection(
+                'Votre agenda',
+                'Sélectionnez un jour',
+              ),
+            ),
+            const SizedBox(height: 14),
+
+            _semaine(),
+            const SizedBox(height: 22),
+
+            // PROGRAMME DU JOUR
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                const Flexible(
+                  child: Text(
+                    'Programme du jour',
+                    style: TextStyle(
+                      fontSize: 19,
+                      fontWeight: FontWeight.w700,
+                      color: Pal.b8,
+                    ),
+                  ),
                 ),
-              ),
-              Text(
-                '${rdvJour.length} rendez-vous',
-                style: const TextStyle(
-                  color: Pal.gris,
-                  fontWeight: FontWeight.w500,
+                Text(
+                  '${rdvJour.length} rendez-vous',
+                  style: const TextStyle(
+                    color: Pal.gris,
+                    fontWeight: FontWeight.w500,
+                  ),
                 ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 14),
+              ],
+            ),
+            const SizedBox(height: 14),
 
-          if (rdvJour.isEmpty)
-            _jourLibre()
-          else
-            for (int i = 0; i < rdvJour.length; i++)
-              Apparition(
-                rang: i + 5,
-                child: _carteRendezVous(rdvJour[i]),
-              ),
+            if (rdvJour.isEmpty)
+              _jourLibre()
+            else
+              for (int i = 0; i < rdvJour.length; i++)
+                Apparition(
+                  rang: i + 5,
+                  child: _carteRendezVous(rdvJour[i]),
+                ),
 
-          const SizedBox(height: 22),
-          _raccourcis(),
-        ],
+            const SizedBox(height: 22),
+
+            // ACCÈS RAPIDE
+            _raccourcis(),
+
+            const SizedBox(height: 20),
+          ],
+        ),
       ),
     );
+  },
+);
+
   }
 
   Widget _entete(ProfilBase profil) {
@@ -323,20 +355,39 @@ class _PageAccueilMedecinState extends State<PageAccueilMedecin> {
       padding: const EdgeInsets.all(22),
       decoration: BoxDecoration(
         gradient: const LinearGradient(
-          colors: [Pal.b4, Pal.b6, Pal.b7],
+          colors: [const Color(0xFF1689D4), const Color(0xFF07558D), const Color(0xFF063454)],
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
         ),
-        borderRadius: BorderRadius.circular(26),
+        borderRadius: BorderRadius.circular(28),
+        boxShadow: [
+          BoxShadow(
+            color: const Color(0xFF07558D).withValues(alpha: 0.20),
+            blurRadius: 24,
+            offset: const Offset(0, 10),
+          ),
+        ],
       ),
       child: Stack(
         children: [
           const Positioned(
-            right: -8,
-            top: -15,
+            right: -18,
+            top: -28,
             child: Flottant(
-              taille: 115,
+              taille: 150,
               couleur: Color(0x2265B6E4),
+            ),
+          ),
+          Positioned(
+            right: 38,
+            bottom: -58,
+            child: Container(
+              width: 125,
+              height: 125,
+              decoration: const BoxDecoration(
+                color: Color(0x12FFFFFF),
+                shape: BoxShape.circle,
+              ),
             ),
           ),
           Column(
@@ -348,7 +399,7 @@ class _PageAccueilMedecinState extends State<PageAccueilMedecin> {
                       color: Pal.b0, size: 20),
                   const SizedBox(width: 8),
                   const Text(
-                    'HEALTHCONNECT',
+                    'SA7TIK BINYDIK',
                     style: TextStyle(
                       color: Pal.b0,
                       letterSpacing: 2,
@@ -422,13 +473,13 @@ class _PageAccueilMedecinState extends State<PageAccueilMedecin> {
       padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
         color: Colors.white,
-        borderRadius: BorderRadius.circular(23),
-        border: Border.all(color: Pal.b0),
+        borderRadius: BorderRadius.circular(24),
+        border: Border.all(color: const Color(0xFFD9ECFC)),
         boxShadow: [
           BoxShadow(
-            color: Pal.b5.withValues(alpha: 0.07),
-            blurRadius: 20,
-            offset: const Offset(0, 7),
+            color: const Color(0xFF1769A6).withValues(alpha: 0.10),
+            blurRadius: 24,
+            offset: const Offset(0, 9),
           ),
         ],
       ),
@@ -437,9 +488,20 @@ class _PageAccueilMedecinState extends State<PageAccueilMedecin> {
         children: [
           Row(
             children: [
-              const Icon(Icons.event_available,
-                  color: Pal.b4, size: 20),
-              const SizedBox(width: 8),
+              Container(
+                width: 38,
+                height: 38,
+                decoration: BoxDecoration(
+                  color: const Color(0xFFE7F4FF),
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: const Icon(
+                  Icons.event_available_rounded,
+                  color: Pal.b4,
+                  size: 21,
+                ),
+              ),
+              const SizedBox(width: 10),
               const Text(
                 'PROCHAIN RENDEZ-VOUS',
                 style: TextStyle(
@@ -544,11 +606,27 @@ class _PageAccueilMedecinState extends State<PageAccueilMedecin> {
           duration: const Duration(milliseconds: 250),
           padding: const EdgeInsets.symmetric(vertical: 12),
           decoration: BoxDecoration(
-            color: actif ? Pal.b5 : Colors.white,
-            borderRadius: BorderRadius.circular(14),
+            gradient: actif
+                ? const LinearGradient(
+                    colors: [Color(0xFF1689D4), Color(0xFF07558D)],
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
+                  )
+                : null,
+            color: actif ? null : Colors.white,
+            borderRadius: BorderRadius.circular(15),
             border: Border.all(
-              color: actif ? Pal.b5 : Pal.b0,
+              color: actif ? const Color(0xFF1689D4) : const Color(0xFFDCEBFA),
             ),
+            boxShadow: actif
+                ? [
+                    BoxShadow(
+                      color: const Color(0xFF1689D4).withValues(alpha: 0.20),
+                      blurRadius: 12,
+                      offset: const Offset(0, 5),
+                    ),
+                  ]
+                : [],
           ),
           child: Center(
             child: Text(
@@ -564,76 +642,121 @@ class _PageAccueilMedecinState extends State<PageAccueilMedecin> {
     );
   }
 
-  Widget _statistiques(int confirmes, int demandes, int termines) {
-    return Row(
-      children: [
-        Expanded(
-          child: _stat(
-            'Confirmés',
-            confirmes,
-            Icons.calendar_month,
-            Pal.b4,
-          ),
-        ),
-        const SizedBox(width: 10),
-        Expanded(
-          child: _stat(
-            'À traiter',
-            demandes,
-            Icons.pending_actions,
-            Pal.orange,
-          ),
-        ),
-        const SizedBox(width: 10),
-        Expanded(
-          child: _stat(
-            'Terminés',
-            termines,
-            Icons.task_alt,
-            Pal.b5,
-          ),
-        ),
-      ],
-    );
-  }
+ Widget _statistiques(int confirmes, int demandes, int termines) {
+  return LayoutBuilder(
+    builder: (context, constraints) {
+      final largeur = constraints.maxWidth;
 
-  Widget _stat(String titre, int nombre, IconData icone, Color couleur) {
-    return Container(
-      padding: const EdgeInsets.symmetric(
-        vertical: 17,
-        horizontal: 10,
-      ),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(19),
-        border: Border.all(color: Pal.b0),
-      ),
-      child: Column(
+      final nombreColonnes = largeur >= 850
+          ? 3
+          : largeur >= 520
+              ? 2
+              : 1;
+
+      final largeurCarte =
+          (largeur - (nombreColonnes - 1) * 12) /
+              nombreColonnes;
+
+      return Wrap(
+        spacing: 12,
+        runSpacing: 12,
         children: [
-          Icon(icone, color: couleur, size: 23),
-          const SizedBox(height: 10),
-          Compteur(
-            nombre,
-            const TextStyle(
-              fontSize: 25,
-              fontWeight: FontWeight.w800,
-              color: Pal.b8,
+          SizedBox(
+            width: largeurCarte,
+            child: _stat(
+              'Confirmés',
+              confirmes,
+              Icons.calendar_month_rounded,
+              Pal.b4,
             ),
           ),
-          const SizedBox(height: 4),
-          Text(
-            titre,
-            textAlign: TextAlign.center,
-            style: const TextStyle(
-              color: Pal.gris,
-              fontSize: 12,
-              fontWeight: FontWeight.w600,
+          SizedBox(
+            width: largeurCarte,
+            child: _stat(
+              'À traiter',
+              demandes,
+              Icons.pending_actions_rounded,
+              Pal.orange,
+            ),
+          ),
+          SizedBox(
+            width: largeurCarte,
+            child: _stat(
+              'Terminés',
+              termines,
+              Icons.task_alt_rounded,
+              const Color(0xFF16A477),
             ),
           ),
         ],
+      );
+    },
+  );
+}
+Widget _stat(
+  String titre,
+  int nombre,
+  IconData icone,
+  Color couleur,
+) {
+  return AnimatedContainer(
+    duration: const Duration(milliseconds: 300),
+    padding: const EdgeInsets.symmetric(
+      vertical: 22,
+      horizontal: 12,
+    ),
+    decoration: BoxDecoration(
+      color: Colors.white,
+      borderRadius: BorderRadius.circular(23),
+      border: Border.all(
+        color: couleur.withValues(alpha: 0.16),
       ),
-    );
-  }
+      boxShadow: [
+        BoxShadow(
+          color: couleur.withValues(alpha: 0.09),
+          blurRadius: 20,
+          offset: const Offset(0, 7),
+        ),
+      ],
+    ),
+    child: Column(
+      children: [
+        Container(
+          width: 52,
+          height: 52,
+          decoration: BoxDecoration(
+            color: couleur.withValues(alpha: 0.12),
+            shape: BoxShape.circle,
+          ),
+          child: Icon(
+            icone,
+            color: couleur,
+            size: 26,
+          ),
+        ),
+        const SizedBox(height: 13),
+        Compteur(
+          nombre,
+          const TextStyle(
+            fontSize: 28,
+            fontWeight: FontWeight.w800,
+            color: Pal.b8,
+          ),
+        ),
+        const SizedBox(height: 5),
+        Text(
+          titre,
+          textAlign: TextAlign.center,
+          style: TextStyle(
+            color: couleur,
+            fontSize: 13,
+            fontWeight: FontWeight.w700,
+          ),
+        ),
+      ],
+    ),
+  );
+}
 
   Widget _semaine() {
     final maintenant = DateTime.now();
@@ -658,11 +781,27 @@ class _PageAccueilMedecinState extends State<PageAccueilMedecin> {
                 duration: const Duration(milliseconds: 250),
                 padding: const EdgeInsets.symmetric(vertical: 12),
                 decoration: BoxDecoration(
-                  color: actif ? Pal.b5 : Colors.white,
-                  borderRadius: BorderRadius.circular(15),
+                  gradient: actif
+                      ? const LinearGradient(
+                          colors: [Color(0xFF1689D4), Color(0xFF07558D)],
+                          begin: Alignment.topCenter,
+                          end: Alignment.bottomCenter,
+                        )
+                      : null,
+                  color: actif ? null : Colors.white,
+                  borderRadius: BorderRadius.circular(16),
                   border: Border.all(
-                    color: actif ? Pal.b5 : Pal.b0,
+                    color: actif ? const Color(0xFF1689D4) : const Color(0xFFDCEBFA),
                   ),
+                  boxShadow: actif
+                      ? [
+                          BoxShadow(
+                            color: const Color(0xFF1689D4).withValues(alpha: 0.18),
+                            blurRadius: 12,
+                            offset: const Offset(0, 5),
+                          ),
+                        ]
+                      : [],
                 ),
                 child: Column(
                   children: [
@@ -712,12 +851,23 @@ class _PageAccueilMedecinState extends State<PageAccueilMedecin> {
       padding: const EdgeInsets.all(23),
       decoration: BoxDecoration(
         color: Colors.white,
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: Pal.b0),
+        borderRadius: BorderRadius.circular(22),
+        border: Border.all(color: const Color(0xFFDCEBFA)),
+        boxShadow: [
+          BoxShadow(
+            color: const Color(0xFF1769A6).withValues(alpha: 0.06),
+            blurRadius: 18,
+            offset: const Offset(0, 6),
+          ),
+        ],
       ),
       child: const Column(
         children: [
-          Icon(Icons.event_available, color: Pal.b3, size: 38),
+          CircleAvatar(
+            radius: 27,
+            backgroundColor: Color(0xFFE8F5FF),
+            child: Icon(Icons.event_available_rounded, color: Pal.b4, size: 29),
+          ),
           SizedBox(height: 10),
           Text(
             'Une journée sans rendez-vous',
@@ -915,13 +1065,28 @@ class _PageAccueilMedecinState extends State<PageAccueilMedecin> {
         padding: const EdgeInsets.all(14),
         decoration: BoxDecoration(
           color: Colors.white,
-          borderRadius: BorderRadius.circular(17),
-          border: Border.all(color: Pal.b0),
+          borderRadius: BorderRadius.circular(19),
+          border: Border.all(color: const Color(0xFFDCEBFA)),
+          boxShadow: [
+            BoxShadow(
+              color: const Color(0xFF1769A6).withValues(alpha: 0.06),
+              blurRadius: 14,
+              offset: const Offset(0, 5),
+            ),
+          ],
         ),
         child: Row(
           children: [
-            Icon(icone, color: Pal.b4, size: 25),
-            const SizedBox(width: 9),
+            Container(
+              width: 42,
+              height: 42,
+              decoration: BoxDecoration(
+                color: const Color(0xFFE8F5FF),
+                borderRadius: BorderRadius.circular(13),
+              ),
+              child: Icon(icone, color: Pal.b4, size: 23),
+            ),
+            const SizedBox(width: 10),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,

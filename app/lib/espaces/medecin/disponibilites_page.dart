@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import '../commun_pro/animations.dart';
 import '../commun_pro/palette.dart';
 import 'absences_page.dart';

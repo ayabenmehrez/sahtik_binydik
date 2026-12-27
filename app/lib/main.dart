@@ -1,7 +1,8 @@
-import 'package:flutter/material.dart';
+
+import 'package:material_ui/material_ui.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
-import 'core/connexion.dart';
+import 'core/accueil_visiteur.dart';
 import 'core/porte_role.dart';
 import 'core/supabase.dart';
 
@@ -10,6 +11,7 @@ const _supabaseAnonKey = String.fromEnvironment('SUPABASE_ANON_KEY');
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+
   if (_supabaseUrl.isEmpty || _supabaseAnonKey.isEmpty) {
     runApp(const MaterialApp(
       home: Scaffold(
@@ -27,7 +29,12 @@ Future<void> main() async {
     ));
     return;
   }
-  await Supabase.initialize(url: _supabaseUrl, publishableKey: _supabaseAnonKey);
+
+  await Supabase.initialize(
+    url: _supabaseUrl,
+    publishableKey: _supabaseAnonKey,
+  );
+
   runApp(const HealthConnectApp());
 }
 
@@ -45,10 +52,12 @@ class HealthConnectApp extends StatelessWidget {
       ),
       home: StreamBuilder<AuthState>(
         stream: supabase.auth.onAuthStateChange,
-        builder: (context, _) {
-          return supabase.auth.currentSession == null
-              ? const EcranConnexion()
-              : const PorteRole();
+        builder: (context, snapshot) {
+          if (supabase.auth.currentSession == null) {
+            return const AccueilVisiteur();
+          }
+
+          return const PorteRole();
         },
       ),
     );
