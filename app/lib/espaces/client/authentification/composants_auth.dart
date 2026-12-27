@@ -270,16 +270,21 @@ class OngletsAuth extends StatelessWidget {
     final contenu = Row(
       mainAxisAlignment: MainAxisAlignment.center,
       children: [
+        const SizedBox(width: 10),
         Icon(icone, color: actif ? Colors.white : authBleuFonce, size: 26),
         const SizedBox(width: 8),
         Flexible(
-          child: Text(texte,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                  color: actif ? Colors.white : authBleuFonce,
-                  fontSize: actif ? 18 : 16,
-                  fontWeight: actif ? FontWeight.w600 : FontWeight.w500)),
+          // Petit téléphone : le texte se réduit au lieu d'être coupé
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Text(texte,
+                style: TextStyle(
+                    color: actif ? Colors.white : authBleuFonce,
+                    fontSize: actif ? 18 : 16,
+                    fontWeight: actif ? FontWeight.w600 : FontWeight.w500)),
+          ),
         ),
+        const SizedBox(width: 10),
       ],
     );
     return Expanded(

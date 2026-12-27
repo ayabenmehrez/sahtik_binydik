@@ -37,7 +37,11 @@ class Demande {
   int reports = 0;
 
   String get zone => adresse ?? 'Adresse visible après acceptation';
-  String get distance => km == null ? '' : '$km km';
+  String get distance => km == null ? '' : km! < 1 ? 'moins de 1 km' : '$km km';
+
+  /// État affiché : une visite acceptée avance jusqu'à sa fin.
+  String get etat => statut != Statut.acceptee ? libelles[statut.index] : debutReel != null ? 'En soin' : enRoute ? 'En route' : libelles[statut.index];
+  bool get favorable => statut == Statut.acceptee || statut == Statut.terminee;
   bool get dejaDate => !desQuePossible || visiteId != null;
 }
 

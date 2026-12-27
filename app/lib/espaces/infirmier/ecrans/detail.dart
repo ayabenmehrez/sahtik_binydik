@@ -131,7 +131,7 @@ class PageDetail extends StatelessWidget {
             ]),
           ])),
           carte(Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            titre(libelles[d.statut.index]),
+            titre(d.etat),
             if (retenu || d.statut == Statut.terminee) ...[
               LinearProgressIndicator(value: d.finReelle != null ? 1 : d.debutReel != null ? .66 : d.enRoute ? .33 : .05, minHeight: 8, borderRadius: BorderRadius.circular(8), backgroundColor: rose),
               const SizedBox(height: 6),

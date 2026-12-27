@@ -18,7 +18,7 @@ Widget ligneDemande(BuildContext c, DepotInfirmier depot, Demande d) {
           FilledButton(onPressed: () => accepterDemande(c, depot, d), child: const Text('Accepter')),
           OutlinedButton(onPressed: () => refuserDemande(c, depot, d), child: const Text('Refuser')),
         ])
-      : pastille(libelles[d.statut.index], Icons.check_circle, d.statut == Statut.acceptee || d.statut == Statut.terminee ? const Color(0xFF12875A) : rouge);
+      : pastille(d.etat, d.favorable ? Icons.check_circle : d.statut == Statut.contreProposee ? Icons.schedule : Icons.cancel_outlined, d.favorable ? const Color(0xFF12875A) : rouge);
   final icone = Container(width: 52, height: 52, decoration: BoxDecoration(color: rose, borderRadius: BorderRadius.circular(16)), child: Icon(iconeSoin(d.soin), color: rouge));
   final infos = Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
     Text(d.soin, style: const TextStyle(fontWeight: FontWeight.w800)),
@@ -233,7 +233,7 @@ class _Notifications extends State<PageNotifications> {
                           Wrap(spacing: 8, runSpacing: 6, children: [
                             pastille(demande.soin, iconeSoin(demande.soin)),
                             if (demande.km != null) pastille(demande.distance, Icons.place_outlined),
-                            pastille(libelles[demande.statut.index], Icons.info_outline, demande.statut == Statut.acceptee || demande.statut == Statut.terminee ? const Color(0xFF12875A) : _gris),
+                            pastille(demande.etat, Icons.info_outline, demande.favorable ? const Color(0xFF12875A) : _gris),
                           ]),
                         ],
                       ])),

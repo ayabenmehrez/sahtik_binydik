@@ -34,8 +34,8 @@ class _EtatCarteZone extends State<CarteZone> {
 
   LatLng? get _centre => widget.latitude == null || widget.longitude == null ? null : LatLng(widget.latitude!, widget.longitude!);
 
-  /// Le cercle entier tient dans la hauteur de la carte.
-  double get _zoom => (log(156543.03 * cos((_centre?.latitude ?? 36.8) * pi / 180) * widget.hauteur * .42 / (widget.rayon * 1000)) / ln2).clamp(5, 16);
+  /// Le cercle entier tient dans la hauteur de la carte (tuiles de 512 px : 78 271,5 m par pixel au zoom 0).
+  double get _zoom => (log(78271.52 * cos((_centre?.latitude ?? 36.8) * pi / 180) * widget.hauteur * .42 / (widget.rayon * 1000)) / ln2).clamp(5, 16);
 
   Map<String, dynamic> get _formes {
     final c = _centre;

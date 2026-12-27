@@ -258,7 +258,7 @@
       // addresses. If disabled, only the new email is required to confirm.
       "double_confirm_changes": true,
       // If enabled, users need to confirm their email address before signing in.
-      "enable_confirmations": false,
+      "enable_confirmations": true,
       // If enabled, users will need to reauthenticate or have logged in recently to change their password.
       "secure_password_change": false,
       // If enabled, users will need to provide their current password to change their password, unless
@@ -270,6 +270,18 @@
       "otp_length": 6,
       // Number of seconds before the email OTP expires (defaults to 1 hour).
       "otp_expiry": 3600,
+
+      // L'application demande un code : les messages doivent contenir {{ .Token }} et non un lien.
+      "template": {
+        "confirmation": {
+          "subject": "Votre code de confirmation Sa7tik binydik",
+          "content_path": "./supabase/templates/confirmation.html"
+        },
+        "recovery": {
+          "subject": "Votre code pour changer de mot de passe",
+          "content_path": "./supabase/templates/recovery.html"
+        }
+      },
 
       // Use a production-ready SMTP server
       // "smtp": {
