@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "328560303490",
+    "project_id": "sa7tikbinydik",
+    "storage_bucket": "sa7tikbinydik.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:328560303490:android:14974592df5c03084d039b",
+        "android_client_info": {
+          "package_name": "tn.healthconnect.healthconnect"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyBo4d7XGUt9486IpcVeVWTyQjpZGFSa-FY"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

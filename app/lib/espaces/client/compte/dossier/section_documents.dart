@@ -40,7 +40,7 @@ class _SectionDocumentsState extends State<SectionDocuments> {
       final octets = await f.readAsBytes();
       if (!mounted) return;
       if (typeFichier(octets) == null) return widget.onMessage('Format non accepté. Choisissez un PDF, un JPEG ou un PNG.');
-      final categorie = await showDialog<String>(
+      final categorie = await dialogueClient<String>(
         context: context,
         builder: (c) => SimpleDialog(
             title: const Text('Quel est ce document ?'),
@@ -61,10 +61,10 @@ class _SectionDocumentsState extends State<SectionDocuments> {
     }
   }
 
-  void _ouvrir(DocumentPatient d) => showDialog<void>(context: context, builder: (_) => _Apercu(document: d, lien: () => widget.onLien(d)));
+  void _ouvrir(DocumentPatient d) => dialogueClient<void>(context: context, builder: (_) => _Apercu(document: d, lien: () => widget.onLien(d)));
 
   Future<void> _supprimer(DocumentPatient d) async {
-    final oui = await showDialog<bool>(
+    final oui = await dialogueClient<bool>(
       context: context,
       builder: (c) => AlertDialog(
         title: const Text('Supprimer ce document ?'),

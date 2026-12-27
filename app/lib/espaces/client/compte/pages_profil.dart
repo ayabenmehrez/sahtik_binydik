@@ -2,9 +2,11 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../../../core/notifications/push_service.dart';
 import '../accueil/style_accueil.dart';
 import '../authentification/alerte_mot_de_passe.dart';
 import 'activites/activites_depot.dart';
+import 'page_adresses.dart';
 import 'dossier/dossier_modeles.dart' show erreurTelephone, texteOuNull;
 import 'activites/page_activites.dart' show PageActivites;
 import 'theme_profil.dart';
@@ -128,7 +130,7 @@ class _PageModifierProfilState extends State<PageModifierProfil> {
                       const SizedBox(height: 14),
                       DropdownButtonFormField<String>(
                         initialValue: _langue,
-                        decoration: const InputDecoration(labelText: 'Langue préférée'),
+                        decoration: const InputDecoration(labelText: 'Langue des notifications'),
                         items: const [
                           DropdownMenuItem(value: 'fr', child: Text('Français')),
                           DropdownMenuItem(value: 'ar', child: Text('العربية')),
@@ -172,7 +174,7 @@ class PageParametres extends StatelessWidget {
         message(context, 'Consentement déjà enregistré.');
         return;
       }
-      final accepte = await showDialog<bool>(
+      final accepte = await dialogueClient<bool>(
         context: context,
         builder: (c) => AlertDialog(
           title: const Text('Données de santé'),
@@ -203,12 +205,12 @@ class PageParametres extends StatelessWidget {
 
   Future<void> _deconnecter(BuildContext context) async {
     Navigator.of(context).popUntil((route) => route.isFirst);
-    // TODO : appeler supprimer_appareil ici quand le push sera en place.
+    await ServicePush.instance.avantDeconnexion(); // cet appareil ne reçoit plus les messages de ce compte
     await db.auth.signOut();
   }
 
   Future<void> _supprimerCompte(BuildContext context) async {
-    final confirme = await showDialog<bool>(
+    final confirme = await dialogueClient<bool>(
       context: context,
       builder: (_) => const _DialogueSaisie(
         titre: 'Supprimer mon compte ?',
@@ -231,7 +233,7 @@ class PageParametres extends StatelessWidget {
         message(context, 'Suppression impossible. Vérifiez votre connexion puis réessayez.');
         return;
       }
-      await showDialog<void>(
+      await dialogueClient<void>(
         context: context,
         builder: (c) => AlertDialog(
           title: const Text('Compte pas encore supprimé'),
@@ -254,13 +256,6 @@ class PageParametres extends StatelessWidget {
     await db.auth.signOut(scope: SignOutScope.local);
   }
 
-  void _motDePasse(BuildContext context) {
-    showDialog<void>(
-      context: context,
-      builder: (_) => const _DialogueMotDePasse(),
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
     return PageElegante(
@@ -281,7 +276,9 @@ class PageParametres extends StatelessWidget {
     final compte = groupe('Compte', [
       LigneMenu(icone: Icons.person_outline, titre: 'Mes informations', detail: 'Nom, téléphone, WhatsApp, langue',
           onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const PageModifierProfil()))),
-      LigneMenu(icone: Icons.lock_outline, titre: 'Changer le mot de passe', detail: 'Protégez l’accès à votre compte', onTap: () => _motDePasse(context)),
+      LigneMenu(icone: Icons.home_outlined, titre: 'Mes adresses', detail: 'Pour les soins à domicile',
+          onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const PageAdresses()))),
+      LigneMenu(icone: Icons.lock_outline, titre: 'Changer le mot de passe', detail: 'Protégez l’accès à votre compte', onTap: () => choisirMotDePasse(context)),
     ]);
     final prive = groupe('Confidentialité', [
       LigneMenu(icone: Icons.health_and_safety_outlined, titre: 'Accord sur mes données de santé', detail: 'Nécessaire pour le dossier médical et l’assistant', onTap: () => _consentement(context)),
@@ -303,6 +300,7 @@ class PageParametres extends StatelessWidget {
           if (c.maxWidth >= 700)
             Row(crossAxisAlignment: CrossAxisAlignment.start, children: [Expanded(child: compte), const SizedBox(width: 16), Expanded(child: prive)])
           else ...[compte, const SizedBox(height: 20), prive],
+          const _ReglagePush(),
           const SizedBox(height: 28),
           OutlinedButton.icon(
             onPressed: () => _deconnecter(context),
@@ -320,6 +318,43 @@ class PageParametres extends StatelessWidget {
         ]));
   }
 }
+
+/// Notifications push de cet appareil. Caché là où elles n'existent pas (iPhone, ou Firebase non configuré).
+class _ReglagePush extends StatelessWidget {
+  const _ReglagePush();
+
+  Future<void> _changer(BuildContext context, ServicePush push) async {
+    if (push.etat == EtatPush.active) {
+      await push.desactiver();
+    } else if (!await push.activer() && context.mounted) {
+      message(context, 'Notifications non activées. Autorisez-les dans les réglages de votre appareil, puis réessayez.');
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final push = ServicePush.instance;
+    return ListenableBuilder(
+      listenable: push,
+      builder: (context, _) => push.etat == EtatPush.indisponible
+          ? const SizedBox.shrink()
+          : Padding(
+              padding: const EdgeInsets.only(top: 22),
+              child: GroupeMenu(titre: 'Notifications', lignes: [
+                LigneMenu(
+                  icone: push.etat == EtatPush.active ? Icons.notifications_active_outlined : Icons.notifications_off_outlined,
+                  titre: push.etat == EtatPush.active ? 'Activées sur cet appareil' : 'Désactivées sur cet appareil',
+                  detail: push.etat == EtatPush.active ? 'Touchez pour les couper' : 'Touchez pour être prévenu même si l’application est fermée',
+                  onTap: () => _changer(context, push),
+                ),
+              ]),
+            ),
+    );
+  }
+}
+
+/// Nouveau mot de passe du compte connecté.
+Future<void> choisirMotDePasse(BuildContext context) => dialogueClient<void>(context: context, builder: (_) => const _DialogueMotDePasse());
 
 class _DialogueSaisie extends StatefulWidget {
   const _DialogueSaisie({

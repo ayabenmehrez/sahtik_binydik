@@ -1,7 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../accueil/style_accueil.dart';
-import '../../pharmacies/explorer_style.dart' show lancer;
+import '../../pharmacies/explorer_style.dart' show chiffres, lancer;
 import 'activites_modeles.dart';
 
 const _icones = {
@@ -89,13 +89,19 @@ class _VignetteDate extends StatelessWidget {
   }
 }
 
-/// Appeler et itinéraire : seulement si la base donne le numéro ou la position.
-List<Widget> boutonsContact(BuildContext context, {String? telephone, (double, double)? position}) => [
+/// Appeler, WhatsApp et itinéraire : seulement si la base donne le numéro ou la position.
+List<Widget> boutonsContact(BuildContext context, {String? telephone, String? whatsapp, (double, double)? position}) => [
       if (telephone != null)
         IconButton(
           tooltip: 'Appeler',
           onPressed: () => lancer(context, 'tel:${telephone.replaceAll(' ', '')}'),
           icon: const Icon(Icons.call_outlined, size: 21, color: Teintes.cobalt),
+        ),
+      if (chiffres(whatsapp) case final n when n.isNotEmpty)
+        IconButton(
+          tooltip: 'WhatsApp',
+          onPressed: () => lancer(context, 'https://wa.me/${n.length == 8 ? '216$n' : n}'),
+          icon: const Icon(Icons.chat_outlined, size: 21, color: Teintes.cobalt),
         ),
       if (position != null)
         IconButton(
@@ -117,7 +123,7 @@ class CarteActivite extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final a = activite;
-    final contact = boutonsContact(context, telephone: a.telephone, position: a.position);
+    final contact = boutonsContact(context, telephone: a.telephone, whatsapp: a.whatsapp, position: a.position);
     // La couleur du statut habille la fiche ; les fiches passées restent sobres.
     final teinte = a.enCours ? Teintes.cobalt : Teintes.encreDouce;
     return Verre(

@@ -65,6 +65,18 @@ void main() {
     expect(e.actions, [ActionActivite.chercherAilleurs]);
   });
 
+  test('réservation : motif « autre », vente au comptoir et retrait partiel', () {
+    Map<String, dynamic> l(String id, String statut, {String? motif, String? texte, int? prise}) =>
+        {'medicament_id': id, 'nom': 'Produit $id', 'quantite': 2, 'prix_unitaire': 5, 'statut': statut, 'motif_refus': motif, 'motif_autre': texte, 'quantite_retiree': prise};
+    final refus = lireReservation({..._reservation('refusee', motif: 'refus_pharmacien'), 'lignes': [l('a', 'refusee', motif: 'refus_global'), l('b', 'refusee', motif: 'autre', texte: 'Lot rappelé')]});
+    expect(refus.lignes.join(), contains('Lot rappelé'));
+    expect(refus.actions, contains(ActionActivite.reserverDisponibles));
+    final retrait = lireReservation({..._reservation('retiree'), 'lignes': [l('a', 'retiree', prise: 1)]});
+    expect(retrait.lignes.first, startsWith('1 sur 2 × Produit a'));
+    final fermee = lireReservation({..._reservation('annulee', motif: 'annulation_pharmacie', ligne: 'annulee'), 'motif_annulation': 'fermeture_imprevue'});
+    expect(fermee.note, contains('fermeture imprévue'));
+  });
+
   test('réservation refusée : détail par produit, seuls les manquants sont cherchés ailleurs', () {
     Map<String, dynamic> l(String id, String motif) => {'medicament_id': id, 'nom': 'Produit $id', 'quantite': 1, 'statut': 'refusee', 'motif_refus': motif};
     final r = {

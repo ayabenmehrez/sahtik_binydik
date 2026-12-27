@@ -20,22 +20,17 @@ class PorteRole extends StatefulWidget {
 
 class _PorteRoleState extends State<PorteRole> {
   late Future<RoleUtilisateur?> _role = _lireRole();
-bool _pushDemarrageLance = false;
+  bool _pushLance = false;
 
-void _demarrerNotifications() {
-  if (_pushDemarrageLance) return;
-  _pushDemarrageLance = true;
-
-  WidgetsBinding.instance.addPostFrameCallback((_) async {
-    if (!mounted) return;
-
-    final proposer = await ServicePush.instance.demarrer();
-
-    if (!mounted || !proposer) return;
-
-    await proposerPush(context);
-  });
-}
+  /// L'espace client propose lui-même les notifications, une fois son accueil affiché.
+  void _demarrerNotifications() {
+    if (_pushLance) return;
+    _pushLance = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      final proposer = await ServicePush.instance.demarrer();
+      if (mounted && proposer) await proposerPush(context);
+    });
+  }
 
   Future<RoleUtilisateur?> _lireRole() async {
     final id = supabase.auth.currentUser!.id;
@@ -55,11 +50,7 @@ void _demarrerNotifications() {
         if (snap.connectionState != ConnectionState.done) {
           return const Scaffold(body: Center(child: CircularProgressIndicator()));
         }
-if (snap.connectionState == ConnectionState.done &&
-    !snap.hasError &&
-    snap.data != null) {
-  _demarrerNotifications();
-}
+        if (snap.data != null && snap.data != RoleUtilisateur.client) _demarrerNotifications();
         if (snap.hasError) {
           return EcranEspace(
             titre: 'Sa7tik binydik',

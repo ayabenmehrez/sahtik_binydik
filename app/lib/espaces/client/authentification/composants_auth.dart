@@ -63,7 +63,14 @@ class CadreAuth extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
+    // Le thème général est vert ; l'espace client est bleu (curseur, sélection, cases)
+    final theme = Theme.of(context);
+    return Theme(
+      data: theme.copyWith(
+        colorScheme: theme.colorScheme.copyWith(primary: authBleu),
+        textSelectionTheme: const TextSelectionThemeData(cursorColor: authBleu, selectionHandleColor: authBleu, selectionColor: Color(0x330B3A8C)),
+      ),
+      child: Scaffold(
       body: FondAuth(
         child: SafeArea(
           child: LayoutBuilder(builder: (context, c) {
@@ -131,7 +138,7 @@ class CadreAuth extends StatelessWidget {
           }),
         ),
       ),
-    );
+    ));
   }
 
   TextStyle _style(double taille, FontWeight poids, [Color c = authBleuFonce]) =>
@@ -222,7 +229,7 @@ class CadreAuth extends StatelessWidget {
         ],
       ),
       child: Column(children: [
-        if (connexionActif == null && Navigator.of(context).canPop())
+        if (Navigator.of(context).canPop())
           const Align(alignment: Alignment.centerLeft, child: BackButton()),
         const CircleAvatar(
             radius: 36,

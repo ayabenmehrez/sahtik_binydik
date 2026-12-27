@@ -15,6 +15,14 @@ abstract final class Teintes {
   static const sarcelle = Color(0xFF0E7C8C);
 }
 
+/// `showDialog` aux couleurs de l'espace client : le contexte d'une page est au-dessus de son thème bleu,
+/// la fenêtre prendrait donc le vert du thème général.
+Future<T?> dialogueClient<T>({required BuildContext context, required WidgetBuilder builder, bool barrierDismissible = true}) => showDialog<T>(
+      context: context,
+      barrierDismissible: barrierDismissible,
+      builder: (c) => Theme(data: themeClient(Theme.of(c)), child: Builder(builder: builder)),
+    );
+
 /// Thème de l'espace client : le thème commun est vert, celui-ci passe les boutons et champs au cobalt.
 ThemeData themeClient(ThemeData base, {double largeur = 600}) {
   OutlineInputBorder bord(Color c, [double l = 1]) =>

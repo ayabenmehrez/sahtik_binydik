@@ -91,6 +91,30 @@ class DonneesAccueil {
 class ServiceAccueil {
   const ServiceAccueil();
 
+  /// Appelle [surNouvelle] avec le type de chaque notification qui arrive pendant que l'application est ouverte.
+  /// Renvoie la fonction qui arrête l'écoute.
+  void Function() ecouterNotifications(void Function(String type) surNouvelle) {
+    final db = Supabase.instance.client;
+    final uid = db.auth.currentUser?.id;
+    if (uid == null) return () {};
+    final canal = db
+        .channel('notifications-$uid')
+        .onPostgresChanges(
+          event: PostgresChangeEvent.insert,
+          schema: 'public',
+          table: 'notification',
+          filter: PostgresChangeFilter(type: PostgresChangeFilterType.eq, column: 'destinataire_id', value: uid),
+          callback: (p) => surNouvelle('${p.newRecord['type']}'),
+        )
+        .subscribe((etat, erreur) {
+      if (erreur != null) debugPrint('Notifications en direct : $etat $erreur');
+    });
+    return () => db.removeChannel(canal);
+  }
+
+  /// Vrai quand le client arrive par le lien « mot de passe oublié » reçu par e-mail.
+  Stream<bool> get motDePasseAChoisir => Supabase.instance.client.auth.onAuthStateChange.map((e) => e.event == AuthChangeEvent.passwordRecovery);
+
   Future<T?> _lire<T>(String quoi, Future<T?> Function() f) async {
     try {
       return await f().timeout(const Duration(seconds: 20));

@@ -170,6 +170,8 @@ void main() {
     await t.tap(find.text('Modifier les repères'));
     await t.pumpAndSettle();
     await t.enterText(champ('Poids'), '66');
+    await t.tap(find.text('Antécédents'));
+    await t.pumpAndSettle();
     await t.tap(find.text('Ajouter').first);
     await t.pumpAndSettle();
     await t.enterText(champ('Allergie'), 'Pénicilline');
@@ -185,7 +187,7 @@ void main() {
     expect(find.text('C’est déjà dans votre dossier.'), findsOneWidget);
     await t.tap(find.descendant(of: find.byType(AlertDialog), matching: find.text('Annuler')));
     await t.pumpAndSettle();
-    expect(find.text('66'), findsOneWidget);
+    expect(find.text('66', skipOffstage: false), findsOneWidget);
     await t.tap(find.text('Pénicilline').last); // la première est dans la fiche d'urgence
     await t.pumpAndSettle();
     await t.enterText(champ('Allergie'), 'Aspirine');
@@ -205,6 +207,8 @@ void main() {
   testWidgets('accès : autoriser puis retirer un médecin', (t) async {
     final f = _Faux();
     await ouvrir(t, f);
+    await t.tap(find.text('Accès'));
+    await t.pumpAndSettle();
     await t.tap(find.text('Autoriser un soignant'));
     await t.pumpAndSettle();
     await t.tap(find.text('Dr Essai'));
@@ -221,7 +225,7 @@ void main() {
 
   testWidgets('lecture impossible : pas de formulaire vide qui effacerait le dossier', (t) async {
     await ouvrir(t, _Faux(panne: true));
-    expect(find.text('Réessayer'), findsNWidgets(4));
+    expect(find.text('Réessayer', skipOffstage: false), findsNWidgets(4));
     expect(find.byType(TextFormField), findsNothing);
   });
 

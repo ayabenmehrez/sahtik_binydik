@@ -3,6 +3,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../../core/carte_publique.dart';
 import 'composants_auth.dart';
+import 'page_code_email.dart';
 import 'page_inscription_client.dart';
 import 'page_mot_de_passe_oublie.dart';
 
@@ -22,7 +23,6 @@ class _PageConnexionClientState extends State<PageConnexionClient> {
   final _motDePasseCtrl = TextEditingController();
 
   bool _motDePasseCache = true;
-  bool _souvenir = false; // visuel : supabase_flutter garde déjà la session
   bool _chargement = false;
 
   @override
@@ -30,14 +30,6 @@ class _PageConnexionClientState extends State<PageConnexionClient> {
     _identifiantCtrl.dispose();
     _motDePasseCtrl.dispose();
     super.dispose();
-  }
-
-  String _normaliserTelephone(String saisie) {
-    final c = saisie.replaceAll(RegExp(r'[^0-9+]'), '');
-    if (c.startsWith('+')) return c;
-    if (c.length == 8) return '+216$c';
-    if (c.startsWith('216')) return '+$c';
-    return c;
   }
 
   Future<void> _seConnecter() async {
@@ -49,16 +41,13 @@ class _PageConnexionClientState extends State<PageConnexionClient> {
 
     try {
       final auth = Supabase.instance.client.auth;
-      if (identifiant.contains('@')) {
-        await auth.signInWithPassword(email: identifiant, password: motDePasse);
-      } else {
-        await auth.signInWithPassword(
-            phone: _normaliserTelephone(identifiant), password: motDePasse);
-      }
+      await auth.signInWithPassword(email: identifiant, password: motDePasse);
       // Revient à la racine : le StreamBuilder de main.dart affiche l'espace.
       if (mounted) Navigator.of(context).popUntil((r) => r.isFirst);
     } on AuthException catch (e) {
       _message(_messageErreur(e));
+      // Compte créé sans avoir saisi le code : on le demande maintenant
+      if (mounted && e.message.toLowerCase().contains('not confirmed')) _ouvrir(PageCodeEmail(email: identifiant));
     } catch (_) {
       _message('Connexion impossible. Vérifiez votre réseau.');
     } finally {
@@ -72,17 +61,24 @@ class _PageConnexionClientState extends State<PageConnexionClient> {
       return 'Identifiant ou mot de passe incorrect.';
     }
     if (m.contains('not confirmed')) {
-      return 'Votre compte n\'est pas encore confirmé.';
+      return 'Saisissez le code reçu par e-mail pour confirmer votre compte.';
     }
     if (m.contains('rate limit') || m.contains('too many')) {
       return 'Trop de tentatives. Réessayez dans quelques minutes.';
     }
-    return 'Connexion impossible : ${e.message}';
+    return 'Connexion impossible. Réessayez.';
   }
 
   void _message(String texte) {
     if (!mounted) return;
     afficherMessage(context, texte);
+  }
+
+  /// Remplace cette page, pour que « retour » ne passe pas d'un onglet à l'autre.
+  void _inscription() {
+    final nav = Navigator.of(context);
+    final route = MaterialPageRoute<void>(builder: (_) => const PageInscriptionClient());
+    nav.canPop() ? nav.pushReplacement(route) : nav.push(route);
   }
 
   void _ouvrir(Widget page) {
@@ -97,7 +93,7 @@ class _PageConnexionClientState extends State<PageConnexionClient> {
       description:
           'Accédez à votre espace santé\npour gérer vos rendez-vous,\nsuivre votre santé et bien plus encore.',
       connexionActif: true,
-      onInscription: () => _ouvrir(const PageInscriptionClient()),
+      onInscription: _inscription,
       enfant: _formulaire(),
     );
   }
@@ -115,9 +111,9 @@ class _PageConnexionClientState extends State<PageConnexionClient> {
               textInputAction: TextInputAction.next,
               autofillHints: const [AutofillHints.username],
               decoration:
-                  champAuth('Email ou numéro de téléphone', Icons.mail_outline),
-              validator: (v) => (v == null || v.trim().isEmpty)
-                  ? 'Saisissez votre email ou téléphone'
+                  champAuth('Email', Icons.mail_outline),
+              validator: (v) => !(v ?? '').contains('@')
+                  ? 'Saisissez votre email'
                   : null,
             ),
             const SizedBox(height: 14),
@@ -145,25 +141,14 @@ class _PageConnexionClientState extends State<PageConnexionClient> {
                   : null,
             ),
             const SizedBox(height: 6),
-            Row(
-              children: [
-                Checkbox(
-                  value: _souvenir,
-                  side: const BorderSide(color: _bleu, width: 1.5),
-                  shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(6)),
-                  onChanged: (v) => setState(() => _souvenir = v ?? false),
-                ),
-                const Expanded(
-                    child: Text('Se souvenir de moi',
-                        style: TextStyle(color: _bleuFonce))),
-                TextButton(
+            Align(
+              alignment: Alignment.centerRight,
+              child: TextButton(
                   onPressed: () => _ouvrir(const PageMotDePasseOublie()),
                   child: const Text('Mot de passe oublié ?',
                       style: TextStyle(
                           color: _bleu, decoration: TextDecoration.underline)),
                 ),
-              ],
             ),
             const SizedBox(height: 6),
             BoutonPrincipal(

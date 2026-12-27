@@ -55,14 +55,9 @@ class _AccueilVisiteurState extends State<AccueilVisiteur> {
     final route = PageRouteBuilder(
       transitionDuration: const Duration(milliseconds: 450),
       pageBuilder: (_, _, _) => switch (role) {
-        RoleUtilisateur.client => Stack(children: [
-            inscription
-                ? PageInscriptionClient(
-                    surConnexion: () => _connexion(
-                        role: RoleUtilisateur.client, remplacer: true))
-                : const PageConnexionClient(),
-            const SafeArea(child: Material(type: MaterialType.transparency, child: BackButton())),
-          ]),
+        RoleUtilisateur.client => inscription
+            ? PageInscriptionClient(surConnexion: () => _connexion(role: RoleUtilisateur.client, remplacer: true))
+            : const PageConnexionClient(),
         RoleUtilisateur.pharmacien => const auth_pharmacie.EcranBienvenue(),
         RoleUtilisateur.medecin => const PageConnexionMedecin(),
         RoleUtilisateur.infirmier => const PageConnexionInfirmier(),

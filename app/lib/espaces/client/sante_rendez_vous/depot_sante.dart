@@ -29,16 +29,18 @@ class TypeSoin {
 
 /// Adresse enregistrée dans le compte (`adresse_client`).
 class AdresseClient {
-  const AdresseClient({required this.id, required this.adresse, required this.position, this.libelle, this.acces});
+  const AdresseClient({required this.id, required this.adresse, required this.position, this.libelle, this.acces, this.principale = false});
 
   factory AdresseClient.depuis(Map<String, dynamic> m) => AdresseClient(
         id: '${m['id']}',
         adresse: '${m['adresse']}',
         libelle: m['libelle'] as String?,
         acces: m['instructions_acces'] as String?,
+        principale: m['est_principale'] == true,
         position: (lat: (m['latitude'] as num).toDouble(), lng: (m['longitude'] as num).toDouble()),
       );
 
+  final bool principale;
   final String id, adresse;
   final String? libelle, acces;
   final Position2 position;
@@ -197,7 +199,7 @@ class DepotSante {
     if (uid == null) return const [];
     final l = await _db
         .from('adresse_client')
-        .select('id, libelle, adresse, latitude, longitude, instructions_acces')
+        .select('id, libelle, adresse, latitude, longitude, instructions_acces, est_principale')
         .eq('client_id', uid)
         .order('est_principale', ascending: false)
         .order('cree_le', ascending: false)
@@ -206,13 +208,21 @@ class DepotSante {
     return [for (final a in l) AdresseClient.depuis(a)];
   }
 
-  Future<void> garderAdresse(String adresse, Position2 p, String? acces) => _db.from('adresse_client').insert({
-        'client_id': _db.auth.currentUser!.id,
-        'adresse': adresse,
-        'latitude': p.lat,
-        'longitude': p.lng,
-        'instructions_acces': acces,
-      }).timeout(_delai);
+  /// Ajoute une adresse, ou modifie celle de [id].
+  Future<void> garderAdresse(String adresse, Position2 p, String? acces, {String? id, String? libelle}) async {
+    final v = {'adresse': adresse, 'latitude': p.lat, 'longitude': p.lng, 'instructions_acces': acces};
+    final t = _db.from('adresse_client');
+    await (id == null ? t.insert({...v, 'client_id': _db.auth.currentUser!.id, 'libelle': libelle}) : t.update({...v, 'libelle': libelle}).eq('id', id)).timeout(_delai);
+  }
+
+  Future<void> supprimerAdresse(String id) => _db.from('adresse_client').delete().eq('id', id).timeout(_delai);
+
+  /// Une seule adresse principale par client (index unique) : l'ancienne est retirée d'abord.
+  Future<void> choisirPrincipale(String id) async {
+    final t = _db.from('adresse_client');
+    await t.update({'est_principale': false}).eq('client_id', _db.auth.currentUser!.id).eq('est_principale', true).timeout(_delai);
+    await t.update({'est_principale': true}).eq('id', id).timeout(_delai);
+  }
 
   /// Cherche une adresse en Tunisie (Nominatim : une recherche par appui, jamais pendant la frappe).
   Future<Position2?> localiser(String adresse) async {
