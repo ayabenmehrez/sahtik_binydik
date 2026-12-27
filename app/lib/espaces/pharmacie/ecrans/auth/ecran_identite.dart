@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../../../commun_pro/deconnexion.dart';
 import '../../pharmacie_accueil.dart';
 import '../../services/lecture_documents.dart';
 import '../../services/ocr_identite.dart';
@@ -184,7 +185,7 @@ class _EcranIdentiteState extends State<EcranIdentite> {
   Future<void> _deconnecter() async {
     final navigateur = Navigator.of(context);
     try {
-      await Supabase.instance.client.auth.signOut();
+      await deconnecterCompte();
     } catch (e) {
       _message('Déconnexion impossible : $e');
       return;

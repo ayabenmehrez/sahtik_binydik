@@ -1,7 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import 'marque.dart';
-import 'supabase.dart';
+import '../espaces/commun_pro/deconnexion.dart';
 import 'theme.dart';
 
 /// Cadre commun aux 4 espaces : barre du haut avec le logo, le titre de
@@ -48,7 +48,7 @@ class EcranEspace extends StatelessWidget {
           IconButton(
             tooltip: 'Se déconnecter',
             icon: const Icon(Icons.logout_rounded),
-            onPressed: () => supabase.auth.signOut(),
+            onPressed: deconnecterCompte,
           ),
           const SizedBox(width: 8),
         ],

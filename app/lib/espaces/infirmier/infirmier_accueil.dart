@@ -4,8 +4,8 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../core/message_app.dart';
 import '../../core/supabase.dart';
+import '../commun_pro/deconnexion.dart';
 import 'donnees/depot_infirmier.dart';
-import 'ecrans/apercu_carte.dart';
 import 'ecrans/detail.dart';
 import 'ecrans/pages.dart';
 import 'ecrans/profil.dart';
@@ -108,7 +108,7 @@ class _EtatAccueil extends State<InfirmierAccueil> {
                 _aller(i);
               })),
         const Divider(color: Colors.white24, height: 36),
-        ListTile(dense: true, leading: const Icon(Icons.logout, color: Colors.white), title: const Text('Se déconnecter', style: TextStyle(color: Colors.white)), onTap: () => supabase.auth.signOut()),
+        ListTile(dense: true, leading: const Icon(Icons.logout, color: Colors.white), title: const Text('Se déconnecter', style: TextStyle(color: Colors.white)), onTap: deconnecterCompte),
       ])));
 
   Widget _heros() => LayoutBuilder(builder: (_, t) {

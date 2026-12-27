@@ -43,8 +43,8 @@ class DiplomeLu {
 String _nettoyer(String s) =>
     s.trim().replaceAll(RegExp(r'^[\s:;,\-.]+|[\s:;,\-.]+$'), '');
 
-/// Diplôme en français : intitulé (ligne contenant « pharmac »), nom et prénom.
-DiplomeLu lireDiplome(String texte) {
+/// Diplôme en français : intitulé (ligne contenant [motif]), nom et prénom.
+DiplomeLu lireDiplome(String texte, {String motif = 'pharmac'}) {
   final lignes = texte
       .split('\n')
       .map((l) => l.trim())
@@ -53,7 +53,7 @@ DiplomeLu lireDiplome(String texte) {
 
   String? intitule;
   for (final l in lignes) {
-    if (RegExp('pharmac', caseSensitive: false).hasMatch(l)) {
+    if (RegExp(motif, caseSensitive: false).hasMatch(l)) {
       intitule = _nettoyer(l);
       break;
     }

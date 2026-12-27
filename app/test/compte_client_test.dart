@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:supabase_flutter/supabase_flutter.dart' show AuthException;
 
+import 'package:healthconnect/core/theme.dart';
 import 'package:healthconnect/espaces/client/authentification/page_code_email.dart';
 import 'package:healthconnect/espaces/client/authentification/page_connexion_client.dart';
 import 'package:healthconnect/espaces/client/authentification/page_inscription_client.dart';
@@ -68,7 +69,7 @@ void main() {
     t.view.physicalSize = const Size(390, 1500);
     t.view.devicePixelRatio = 1;
     addTearDown(t.view.reset);
-    await t.pumpWidget(MaterialApp(theme: ThemeData(), home: const Scaffold(body: Text('racine'))));
+    await t.pumpWidget(MaterialApp(theme: ThemeData(), home: const Scaffold(body: Text('racine')), locale: langueApp, supportedLocales: const [langueApp], localizationsDelegates: GlobalMaterialLocalizations.delegates));
     t.state<NavigatorState>(find.byType(Navigator)).push(MaterialPageRoute<void>(builder: (_) => page));
     await t.pumpAndSettle();
   }
@@ -139,6 +140,11 @@ void main() {
     expect(find.textContaining('différent de l’ancien'), findsOneWidget);
     s.refusMotDePasse = null;
     await t.tap(find.text('Changer le mot de passe'));
+    // Le bouton de la page tourne encore derrière l'alerte : pumpAndSettle n'en finirait pas
+    await t.pump();
+    await t.pump(const Duration(seconds: 1));
+    expect(find.text('Mot de passe modifié'), findsOneWidget);
+    await t.tap(find.text('Continuer'));
     await t.pumpAndSettle();
     expect(s.appels, ['code 123456 true', 'mdp', 'mdp']);
     expect(find.text('racine'), findsOneWidget);

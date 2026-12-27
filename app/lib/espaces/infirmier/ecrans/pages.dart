@@ -3,6 +3,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../../../core/message_app.dart';
 import '../../../core/supabase.dart';
+import '../../commun_pro/deconnexion.dart';
 import '../donnees/depot_infirmier.dart';
 import '../theme/theme_infirmier.dart';
 import '../widgets/composants.dart';
@@ -314,7 +315,7 @@ class PageParametres extends StatelessWidget {
   }
 
   Future<void> _deconnexion(BuildContext context) async {
-    if (await confirmer(context, 'Voulez-vous vous déconnecter ?')) await supabase.auth.signOut();
+    if (await confirmer(context, 'Voulez-vous vous déconnecter ?')) await deconnecterCompte();
   }
 
   Widget _ligne(IconData i, String t, String detail, [VoidCallback? f]) => ListTile(

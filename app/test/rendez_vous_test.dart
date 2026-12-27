@@ -142,6 +142,14 @@ void main() {
     await expectLater(find.byType(MaterialApp), matchesGoldenFile(Uri.file('$_captures/$nom.png', windows: Platform.isWindows)));
   }
 
+  /// Sur un petit écran, la liste des médecins commence sous les filtres.
+  Future<void> amenerMedecin(WidgetTester t) async {
+    if (find.text('Dr Essai Un').evaluate().isEmpty) {
+      await t.scrollUntilVisible(find.text('Dr Essai Un'), 120, scrollable: find.byWidgetPredicate((w) => w is Scrollable && w.axisDirection == AxisDirection.down).first);
+      await t.pumpAndSettle();
+    }
+  }
+
   Future<void> toucher(WidgetTester t, Finder f) async {
     await t.ensureVisible(f.first);
     await t.pumpAndSettle();
@@ -153,6 +161,7 @@ void main() {
     testWidgets('mise en page $nom', (t) async {
       final s = _Sante();
       await ouvrir(t, PageRendezVous(depot: s), taille: taille);
+      await amenerMedecin(t);
       expect(find.text('Dr Essai Un'), findsOneWidget);
       await image(t, '${nom}_1_medecins');
       await toucher(t, find.text('Dr Essai Un'));
@@ -182,6 +191,7 @@ void main() {
     t.platformDispatcher.textScaleFactorTestValue = 1.6;
     addTearDown(t.platformDispatcher.clearTextScaleFactorTestValue);
     await ouvrir(t, PageRendezVous(depot: _Sante()), taille: const Size(320, 640));
+    await amenerMedecin(t);
     await toucher(t, find.text('Dr Essai Un'));
     await t.tap(find.byTooltip('Retour'));
     await t.pumpAndSettle();

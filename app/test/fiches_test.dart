@@ -90,7 +90,8 @@ void main() {
       expect(find.text('Identité vérifiée'), findsOneWidget);
       expect(find.text('Horaires de la semaine'), findsOneWidget);
       expect(find.textContaining('14:00–17:00 sans RDV'), findsWidgets);
-      expect(find.byTooltip('WhatsApp'), findsOneWidget);
+      // Barre d'icônes sur téléphone, bouton avec texte sur grand écran
+      expect(taille.width >= 900 ? find.text('WhatsApp') : find.byTooltip('WhatsApp'), findsOneWidget);
       await image('fiche_${nom}_medecin');
       await t.ensureVisible(find.text('Horaires de la semaine'));
       await t.pumpAndSettle();

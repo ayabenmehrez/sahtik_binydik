@@ -52,6 +52,9 @@ const ombreDouce = [
   BoxShadow(color: Color(0x0A0F1B2D), blurRadius: 6, offset: Offset(0, 2)),
 ];
 
+/// Langue des composants Flutter (calendriers, horloge, « Retour », « Annuler »…).
+const langueApp = Locale('fr');
+
 ThemeData construireTheme() {
   final schema = ColorScheme.fromSeed(
     seedColor: Couleurs.primaire,

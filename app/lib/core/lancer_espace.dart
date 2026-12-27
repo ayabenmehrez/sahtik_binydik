@@ -15,6 +15,9 @@ Future<void> lancerEspace(Widget connexion) async {
   runApp(MaterialApp(
     title: 'Sa7tik binydik',
     debugShowCheckedModeBanner: false,
+    locale: langueApp,
+    supportedLocales: const [langueApp],
+    localizationsDelegates: GlobalMaterialLocalizations.delegates,
     theme: construireTheme(),
     home: StreamBuilder<AuthState>(
       stream: supabase.auth.onAuthStateChange,

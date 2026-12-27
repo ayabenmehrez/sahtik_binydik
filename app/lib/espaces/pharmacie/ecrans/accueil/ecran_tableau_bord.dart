@@ -1,7 +1,6 @@
 import 'package:material_ui/material_ui.dart';
-import 'package:supabase_flutter/supabase_flutter.dart';
 
-import '../../../../core/notifications/push_service.dart';
+import '../../../commun_pro/deconnexion.dart';
 import '../../models/donnees_accueil.dart';
 import '../../models/depot_stock.dart';
 import '../../models/depot_reservations.dart';
@@ -53,8 +52,7 @@ Pastel _couleurAlerte(String niveau) => switch (niveau) {
 /// Déconnexion puis retour à la première page de l'app.
 Future<void> _deconnecter(BuildContext context) async {
   final navigateur = Navigator.of(context);
-  await ServicePush.instance.avantDeconnexion();
-  await Supabase.instance.client.auth.signOut();
+  await deconnecterCompte();
   navigateur.popUntil((r) => r.isFirst);
 }
 

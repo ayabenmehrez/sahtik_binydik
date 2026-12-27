@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../../../commun_pro/deconnexion.dart';
 import '../../theme/theme_pharmacie.dart';
 import '../../widgets/bouton_pharmacie.dart';
 import '../../widgets/champ_pharmacie.dart';
@@ -123,7 +124,7 @@ class _EtatCreationPharmacie extends State<EcranCreationPharmacie> {
   Future<void> _deconnecter() async {
     final navigateur = Navigator.of(context);
     try {
-      await Supabase.instance.client.auth.signOut();
+      await deconnecterCompte();
     } catch (e) {
       _message('Déconnexion impossible : $e');
       return;
