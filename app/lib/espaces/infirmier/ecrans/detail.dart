@@ -78,6 +78,13 @@ class _EtatInfosPatient extends State<_InfosPatient> {
                 label: Text(s.connectionState != ConnectionState.done ? 'Chargement…' : tel == null || tel.isEmpty ? 'Téléphone indisponible' : tel),
                 onPressed: tel == null || tel.isEmpty ? null : () => launchUrl(Uri(scheme: 'tel', path: tel)));
           }),
+          FutureBuilder<Map<String, dynamic>>(future: contact, builder: (_, s) {
+            var numero = '${s.data?['whatsapp'] ?? ''}'.replaceAll(RegExp(r'\D'), '');
+            if (numero.length == 8) numero = '216$numero';
+            return numero.isEmpty
+                ? const SizedBox.shrink()
+                : OutlinedButton.icon(icon: const Icon(Icons.chat_outlined), label: const Text('WhatsApp'), onPressed: () => launchUrl(Uri.https('wa.me', '/$numero'), mode: LaunchMode.externalApplication));
+          }),
           if (d.latitude != null) OutlinedButton.icon(icon: const Icon(Icons.map_outlined), label: const Text('Itinéraire'),
               onPressed: () => launchUrl(Uri.https('www.google.com', '/maps/dir/', {'api': '1', 'destination': '${d.latitude},${d.longitude}'}))),
         ]),
@@ -140,7 +147,7 @@ class PageDetail extends StatelessWidget {
             FilledButton(onPressed: () => accepterDemande(context, depot, d), child: const Text('Accepter la demande')),
             const SizedBox(height: 8),
             OutlinedButton(onPressed: () => refuserDemande(context, depot, d), child: const Text('Refuser')),
-            TextButton(onPressed: () => choisirDate(context, depot, d), child: const Text('Proposer une autre date')),
+            if (!d.broadcast) TextButton(onPressed: () => choisirDate(context, depot, d), child: const Text('Proposer une autre date')),
           ],
           if (retenu && d.visiteId != null) ...[
             _InfosPatient(depot, d),

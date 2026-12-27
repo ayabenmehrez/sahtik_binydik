@@ -78,7 +78,7 @@ class _Demandes extends State<PageDemandes> {
   @override
   Widget build(BuildContext context) {
     final d = widget.depot;
-    final listes = [d.nouvelles, d.acceptees, d.demandes.where((x) => x.statut == Statut.terminee).toList(), d.demandes.where((x) => x.statut == Statut.contreProposee).toList()];
+    final listes = [d.nouvelles, d.acceptees, d.terminees, d.demandes.where((x) => x.statut == Statut.contreProposee).toList()];
     return page([
       bandeau('Demandes de soins', 'Les patients de votre zone', Icons.medical_services_outlined, [('${d.nouvelles.length}', 'nouvelles'), ('${d.acceptees.length}', 'acceptées')]),
       Choix(const ['Nouvelles', 'Acceptées', 'Terminées', 'En attente du client'], filtre, (i) => setState(() => filtre = i)),
@@ -195,7 +195,7 @@ class _Notifications extends State<PageNotifications> {
   String _heure(DateTime d) => _jour(d) == 'Plus ancien' ? dateHeure(d) : dateHeure(d).split(' à ').last;
 
   (IconData, Color) _style(NotifInfirmier n) => switch (n.titre) {
-        'Demande annulée' || 'Horaire refusé' => (Icons.event_busy_outlined, const Color(0xFF8A849C)),
+        'Demande annulée' || 'Visite annulée' || 'Horaire refusé' => (Icons.event_busy_outlined, const Color(0xFF8A849C)),
         'Horaire accepté' => (Icons.event_available_outlined, const Color(0xFF16A05D)),
         _ => (Icons.medical_services_outlined, rouge),
       };

@@ -465,6 +465,13 @@
     // },
   },
 
+  // Ces deux fonctions n'ont pas de session utilisateur : la caisse envoie sa clé (x-api-key) et la base
+  // son secret (x-webhook-secret). Sans ce réglage, un redéploiement les bloque avec une erreur 401.
+  "functions": {
+    "integration": { "verify_jwt": false },
+    "envoyer-push": { "verify_jwt": false }
+  },
+
   "analytics": {
     "enabled": true,
     "port": 54327,

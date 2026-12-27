@@ -171,7 +171,7 @@ class _EtatAccueil extends State<InfirmierAccueil> {
 
   Widget _tournee(BuildContext c) {
     final auj = DateTime.now();
-    final jourJ = depot.demandes.where((d) => DateUtils.isSameDay(d.debut, auj) && (d.statut == Statut.acceptee || d.statut == Statut.terminee)).toList()..sort((a, b) => a.debut.compareTo(b.debut));
+    final jourJ = depot.visites.where((d) => DateUtils.isSameDay(d.debut, auj) && (d.statut == Statut.acceptee || d.statut == Statut.terminee)).toList()..sort((a, b) => a.debut.compareTo(b.debut));
     final faites = jourJ.where((d) => d.statut == Statut.terminee).length;
     return Container(
         width: double.infinity,
@@ -221,7 +221,7 @@ class _EtatAccueil extends State<InfirmierAccueil> {
         final chiffres = [
           _chiffre('Nouvelles demandes', depot.nouvelles.length, 1, Icons.notifications),
           _chiffre('Interventions à venir', a.length, 2, Icons.calendar_month),
-          _chiffre('Interventions terminées', depot.demandes.where((d) => d.statut == Statut.terminee).length, 5, Icons.check_circle, const Color(0xFF16A05D)),
+          _chiffre('Interventions terminées', depot.terminees.length, 5, Icons.check_circle, const Color(0xFF16A05D)),
         ];
         final prochaine = _bloc('Prochaine intervention', Icons.event_available, 2, [
           if (a.isEmpty) _vide('Acceptez une demande pour la voir ici') else ...[

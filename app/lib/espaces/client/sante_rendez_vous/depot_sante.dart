@@ -291,6 +291,7 @@ String messageCode(Object? code) => switch (code) {
       'demande_deja_en_attente' => 'Vous avez déjà une demande de soin en attente. Annulez-la avant d’en envoyer une autre.',
       'aucun_infirmier' => 'Aucun infirmier disponible pour ce soin, à cette adresse et à ce moment. Choisissez un infirmier précis ou une autre date.',
       'infirmier_introuvable' => 'Cet infirmier n’est plus disponible dans l’application. Choisissez-en un autre.',
+      'soin_non_propose' => 'Cet infirmier ne pratique pas tous les soins demandés. Choisissez-en un autre, ou diffusez la demande.',
       'ordonnance_info_requise' => 'Confirmez que vous avez lu l’information sur l’ordonnance.',
       'date_invalide' => 'Choisissez une date à venir.',
       'recurrence_invalide' => 'Le nombre de visites doit être compris entre 2 et 30.',

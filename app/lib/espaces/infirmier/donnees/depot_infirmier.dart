@@ -18,10 +18,11 @@ String _libelleSoin(String nom) => typesSoin.firstWhere((t) => _cle(t) == _cle(n
 DateTime? _date(Object? v) => v == null ? null : DateTime.parse('$v').toLocal();
 
 class Demande {
-  Demande({required this.id, required this.soin, required this.debut, required this.statut, this.km, this.desQuePossible = false, this.recurrence, this.broadcast = true});
+  Demande({required this.id, required this.soin, required this.debut, required this.statut, this.km, this.desQuePossible = false, this.recurrence, this.broadcast = false});
 
   final String id, soin;
   final double? km;
+  /// [broadcast] : demande diffusée à plusieurs infirmiers. On peut seulement l'accepter ou la refuser.
   final bool desQuePossible, broadcast;
   final String? recurrence;
   DateTime debut;
@@ -45,7 +46,8 @@ const _erreurs = {
   'deja_repondu': 'Vous avez déjà répondu à cette demande.',
   'reponse_tardive': 'Le délai de réponse est dépassé.',
   'date_requise': 'Indiquez votre heure d’arrivée.',
-  'date_invalide': 'Date ou heure non valide.',
+  'date_invalide': 'Date non valide : au moins 2 heures à l’avance, et pour un report au plus 7 jours après la date initiale.',
+  'contre_proposition_impossible': 'Cette demande est diffusée à plusieurs infirmiers : acceptez-la ou refusez-la.',
   'creneau_occupe': 'Vous avez déjà une intervention sur ce créneau.',
   'infirmier_indisponible': 'Vous êtes indisponible sur ce créneau.',
   'non_desistable': 'La visite a déjà commencé.',
@@ -88,6 +90,9 @@ class DepotInfirmier extends ChangeNotifier {
   void Function(String texte)? surNouvelle;
 
   List<Demande> demandes = [];
+
+  /// Une ligne par visite : un soin répété en a plusieurs.
+  List<Demande> visites = [];
   List<NotifInfirmier> notifications = [];
   int nonLues = 0;
   bool chargement = true, panne = false, profilCharge = false;
@@ -110,11 +115,17 @@ class DepotInfirmier extends ChangeNotifier {
   bool get profilIncomplet => profilCharge && manquant.isNotEmpty;
 
   List<Demande> get nouvelles => demandes.where((d) => d.statut == Statut.attente).toList();
-  List<Demande> get acceptees => demandes.where((d) => d.statut == Statut.acceptee).toList()..sort((a, b) => a.debut.compareTo(b.debut));
-  List<Demande> get historique => demandes.where((d) => d.statut.index >= Statut.refusee.index).toList();
+  /// Visites à venir ou en cours, par date.
+  List<Demande> get acceptees => visites.where((d) => d.statut == Statut.acceptee).toList();
+  List<Demande> get terminees => visites.where((d) => d.statut == Statut.terminee).toList().reversed.toList();
+  List<Demande> get historique => [
+        ...visites.where((d) => d.statut != Statut.acceptee),
+        ...demandes.where((d) => d.statut.index >= Statut.refusee.index && d.visiteId == null),
+      ]..sort((a, b) => b.debut.compareTo(a.debut));
 
   /// Version à jour d'une demande (la liste est reconstruite à chaque lecture).
-  Demande trouver(Demande d) => demandes.firstWhere((x) => x.id == d.id, orElse: () => d);
+  Demande trouver(Demande d) =>
+      visites.where((x) => d.visiteId != null && x.visiteId == d.visiteId).firstOrNull ?? demandes.firstWhere((x) => x.id == d.id, orElse: () => d);
 
   @override
   void dispose() {
@@ -138,7 +149,7 @@ class DepotInfirmier extends ChangeNotifier {
   Future<void> charger() async {
     final n = ++_lecture;
     try {
-      final (recues, visites, notifs) = await (
+      final (recues, lues, notifs) = await (
         _rpcListe('lire_demandes_recues'),
         _rpcListe('lire_mes_visites'),
         supabase.from('notification').select('id, type, parametres, reference_id, lue, cree_le').order('cree_le', ascending: false).limit(50),
@@ -147,8 +158,8 @@ class DepotInfirmier extends ChangeNotifier {
 
       // Par demande : la prochaine visite à faire, sinon la dernière
       final parDemande = <String, Map<String, dynamic>>{};
-      visites.sort((a, b) => '${a['debut_prevu']}'.compareTo('${b['debut_prevu']}'));
-      for (final v in visites) {
+      lues.sort((a, b) => '${a['debut_prevu']}'.compareTo('${b['debut_prevu']}'));
+      for (final v in lues) {
         final actuelle = parDemande['${v['demande_id']}'];
         if (actuelle == null || !const ['planifiee', 'en_route', 'en_cours'].contains(actuelle['statut'])) {
           parDemande['${v['demande_id']}'] = v;
@@ -156,6 +167,11 @@ class DepotInfirmier extends ChangeNotifier {
       }
 
       demandes = [for (final r in recues) _demande(r, parDemande['${r['id']}'])];
+      final parId = {for (final r in recues) '${r['id']}': r};
+      visites = [
+        for (final v in lues)
+          if (parId['${v['demande_id']}'] case final r? when r['retenu'] == true) _demande(r, v, uneVisite: true),
+      ];
       notifications = [for (final x in notifs) _notification(x)];
       nonLues = notifications.where((x) => !x.lue).length;
       panne = false;
@@ -167,11 +183,14 @@ class DepotInfirmier extends ChangeNotifier {
     maj();
   }
 
-  Demande _demande(Map<String, dynamic> r, Map<String, dynamic>? v) {
+  /// [uneVisite] : le statut affiché est celui de la visite [v], pas celui de toute la demande.
+  Demande _demande(Map<String, dynamic> r, Map<String, dynamic>? v, {bool uneVisite = false}) {
     final retenu = r['retenu'] == true;
     final reponse = r['ma_reponse'];
     final expiree = DateTime.parse('${r['expire_le']}').isBefore(DateTime.now());
     final statut = switch (r['statut']) {
+      _ when uneVisite && v?['statut'] == 'realisee' => Statut.terminee,
+      _ when uneVisite && v?['statut'] == 'annulee' => r['statut'] == 'desistement_infirmier' ? Statut.desistement : Statut.annulee,
       'acceptee' when retenu => Statut.acceptee,
       'terminee' when retenu => Statut.terminee,
       'desistement_infirmier' when retenu => Statut.desistement,
@@ -187,6 +206,7 @@ class DepotInfirmier extends ChangeNotifier {
       statut: statut,
       km: (r['distance_km'] as num?)?.toDouble(),
       desQuePossible: r['mode_horaire'] == 'des_que_possible',
+      broadcast: r['mode'] == 'diffusion',
       recurrence: r['recurrence'] == 'aucune' ? null : '${r['recurrence']} (${r['nb_occurrences']} visites)',
     );
     if (retenu && v != null) {
@@ -212,7 +232,9 @@ class DepotInfirmier extends ChangeNotifier {
     final p = n['parametres'];
     return switch (n['type']) {
       'soin_demande_recue' => ('Nouvelle demande de soin', 'Un patient attend votre réponse.'),
-      'soin_annulee' => ('Demande annulée', 'Le patient a annulé sa demande.'),
+      'soin_annulee' => p is Map && p['motif'] == 'visite_non_effectuee'
+          ? ('Visite annulée', 'Elle n’a pas été démarrée dans l’application.')
+          : ('Demande annulée', 'Le patient a annulé sa demande.'),
       'soin_contre_proposition_reponse' => p is Map && p['acceptee'] == true
           ? ('Horaire accepté', 'Le patient a accepté votre proposition.')
           : ('Horaire refusé', 'Le patient a refusé votre proposition.'),
@@ -395,7 +417,7 @@ class DepotInfirmier extends ChangeNotifier {
   }
 
   Future<String?> enregistrerZone() async {
-    if (!zoneDefinie) return 'Touchez d’abord « Utiliser ma position actuelle ».';
+    if (!zoneDefinie) return 'Touchez la carte ou « Utiliser ma position actuelle ».';
     return _ecrire(() => supabase.from('infirmier').update({'zone_latitude': zoneLatitude, 'zone_longitude': zoneLongitude, 'zone_rayon_km': rayon.round()}).eq('id', _uid), 'zone');
   }
 

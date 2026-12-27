@@ -11,7 +11,7 @@ import 'supabase.dart';
 import 'theme.dart';
 
 /// Style de carte OpenFreeMap (gratuit, sans clé), comme prévu au cahier des charges.
-const _styleCarte = 'https://tiles.openfreemap.org/styles/positron';
+const styleCarte = 'https://tiles.openfreemap.org/styles/positron';
 
 /// Les 24 gouvernorats (chef-lieu), repli quand la position n'est pas disponible.
 const gouvernorats = <String, LatLng>{
@@ -314,7 +314,7 @@ class _CartePubliqueState extends State<CartePublique> {
         children: [
           Positioned.fill(
             child: MapLibreMap(
-              styleString: _styleCarte,
+              styleString: styleCarte,
               initialCameraPosition:
                   CameraPosition(target: gouvernorats['Tunis']!, zoom: 12),
               onMapCreated: (c) => _carte = c,

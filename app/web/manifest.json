@@ -1,11 +1,11 @@
 {
-    "name": "healthconnect",
-    "short_name": "healthconnect",
+    "name": "Sa7tik binydik",
+    "short_name": "Sa7tik binydik",
     "start_url": ".",
     "display": "standalone",
     "background_color": "#0175C2",
     "theme_color": "#0175C2",
-    "description": "A new Flutter project.",
+    "description": "Pharmacies, médecins et soins à domicile en Tunisie.",
     "orientation": "portrait-primary",
     "prefer_related_applications": false,
     "icons": [

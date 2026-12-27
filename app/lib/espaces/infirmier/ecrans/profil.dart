@@ -41,7 +41,16 @@ class Profil extends StatelessWidget {
   List<Widget> zone(BuildContext c) => _zone(c);
 
   List<Widget> _zone(BuildContext c) => [
-        ApercuCarte(rayon: depot.rayon, hauteur: 320),
+        const Padding(padding: EdgeInsets.only(bottom: 10), child: Text('Touchez la carte pour placer le centre de votre zone.')),
+        CarteZone(
+            latitude: depot.zoneLatitude,
+            longitude: depot.zoneLongitude,
+            rayon: depot.rayon,
+            onCentre: (lat, lng) {
+              depot.zoneLatitude = lat;
+              depot.zoneLongitude = lng;
+              depot.maj();
+            }),
         carte(Column(children: [
           Text(depot.zoneDefinie ? 'Centre de la zone enregistré' : 'Centre de la zone non défini', style: const TextStyle(fontWeight: FontWeight.w700)),
           const SizedBox(height: 8),
