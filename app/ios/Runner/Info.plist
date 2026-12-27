@@ -3,11 +3,11 @@
 <plist version="1.0">
 <dict>
 	<key>NSCameraUsageDescription</key>
-	<string>HealthConnect utilise l’appareil photo pour lire votre ordonnance.</string>
+	<string>HealthConnect utilise l’appareil photo pour lire une ordonnance, un document ou un code-barres.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
-	<string>HealthConnect accède à vos photos pour importer une ordonnance ou changer votre photo de profil.</string>
+	<string>HealthConnect accède à vos photos pour importer un document ou changer une photo.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
-	<string>HealthConnect utilise votre position pour afficher les pharmacies et professionnels de santé proches de vous.</string>
+	<string>HealthConnect utilise votre position pour afficher les pharmacies et professionnels de santé proches de vous et placer une pharmacie sur la carte.</string>
 	<key>CADisableMinimumFrameDurationOnPhone</key>
 	<true/>
 	<key>CFBundleDevelopmentRegion</key>
@@ -35,18 +35,18 @@
 	<key>UIApplicationSceneManifest</key>
 	<dict>
 	<key>NSLocationWhenInUseUsageDescription</key>
-	<string>HealthConnect utilise votre position pour afficher les pharmacies et professionnels de santé proches de vous.</string>
+	<string>HealthConnect utilise votre position pour afficher les pharmacies et professionnels de santé proches de vous et placer une pharmacie sur la carte.</string>
 		<key>UIApplicationSupportsMultipleScenes</key>
 		<false/>
 		<key>UISceneConfigurations</key>
 		<dict>
 	<key>NSLocationWhenInUseUsageDescription</key>
-	<string>HealthConnect utilise votre position pour afficher les pharmacies et professionnels de santé proches de vous.</string>
+	<string>HealthConnect utilise votre position pour afficher les pharmacies et professionnels de santé proches de vous et placer une pharmacie sur la carte.</string>
 			<key>UIWindowSceneSessionRoleApplication</key>
 			<array>
 				<dict>
 	<key>NSLocationWhenInUseUsageDescription</key>
-	<string>HealthConnect utilise votre position pour afficher les pharmacies et professionnels de santé proches de vous.</string>
+	<string>HealthConnect utilise votre position pour afficher les pharmacies et professionnels de santé proches de vous et placer une pharmacie sur la carte.</string>
 					<key>UISceneClassName</key>
 					<string>UIWindowScene</string>
 					<key>UISceneConfigurationName</key>
