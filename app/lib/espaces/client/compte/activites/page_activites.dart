@@ -1,5 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../../../core/ecoute_notifications.dart';
+import '../../../../core/nom_medicament.dart';
 import '../../accueil/donnees_accueil.dart' show dateCourte;
 import '../../accueil/style_accueil.dart';
 import '../../pharmacies/medicaments/depot_medicaments.dart' show Medicament;
@@ -225,6 +227,13 @@ class _ListeActivitesState extends State<ListeActivites> with AutomaticKeepAlive
   void initState() {
     super.initState();
     _actualiser();
+    signalNotification.addListener(_actualiser);
+  }
+
+  @override
+  void dispose() {
+    signalNotification.removeListener(_actualiser);
+    super.dispose();
   }
 
   Future<void> _actualiser() async {
@@ -289,7 +298,7 @@ class _ListeActivitesState extends State<ListeActivites> with AutomaticKeepAlive
     final s = a.source;
     Map<String, dynamic> m(Object? v) => v is Map ? Map<String, dynamic>.from(v) : const {};
     MedicamentChoisi choisi(Map<String, dynamic> l) =>
-        MedicamentChoisi(id: '${l['medicament_id']}', nom: [l['nom'], l['dosage']].nonNulls.join(' '), dci: l['dci'] as String?, surOrdonnance: l['sur_ordonnance'] == true);
+        MedicamentChoisi(id: '${l['medicament_id']}', nom: nomMedicament(l['nom'], l['dosage']), dci: l['dci'] as String?, surOrdonnance: l['sur_ordonnance'] == true);
     switch (x) {
       case ActionActivite.accepterCreneau || ActionActivite.refuserCreneau:
         final oui = x == ActionActivite.accepterCreneau;

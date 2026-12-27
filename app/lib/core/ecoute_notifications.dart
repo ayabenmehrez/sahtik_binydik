@@ -1,6 +1,10 @@
+import 'package:flutter/foundation.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'supabase.dart';
+
+/// Change à chaque notification reçue par l'espace client : les listes ouvertes se relisent.
+final signalNotification = ValueNotifier<int>(0);
 
 /// Prévient à chaque nouvelle notification de l'utilisateur connecté (temps réel).
 /// Null si personne n'est connecté. Fermer avec `supabase.removeChannel`.

@@ -5,6 +5,8 @@ import 'dart:ui' as ui;
 
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../../../core/nom_medicament.dart';
+
 /// Correspondance du catalogue proposée pour un médicament lu (3 au plus).
 class Correspondance {
   Correspondance({required this.id, required this.nom, this.dci, this.dosage, this.forme, this.surOrdonnance = false});
@@ -12,7 +14,7 @@ class Correspondance {
   final String nom;
   final String? dci, dosage, forme;
   final bool surOrdonnance;
-  String get libelle => [nom, if (dosage != null && dosage!.isNotEmpty) dosage].join(' ');
+  String get libelle => nomMedicament(nom, dosage);
 }
 
 /// Une ligne de l'ordonnance, avec le choix du client parmi les correspondances.

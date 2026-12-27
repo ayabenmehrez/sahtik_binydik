@@ -3,6 +3,7 @@ import 'package:image_picker/image_picker.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../core/message_app.dart';
+import '../../core/notifications/push_service.dart';
 import '../../core/supabase.dart';
 import '../commun_pro/deconnexion.dart';
 import 'donnees/depot_infirmier.dart';
@@ -62,6 +63,21 @@ class _EtatAccueil extends State<InfirmierAccueil> {
       if (mounted) MessageApp.info(context, texte);
     };
     _lireNom();
+    _reprise = AppLifecycleListener(onResume: depot.charger);
+    _push.addListener(_ouvrirPush);
+    WidgetsBinding.instance.addPostFrameCallback((_) => _ouvrirPush());
+  }
+
+  late final AppLifecycleListener _reprise;
+  final _push = ServicePush.instance;
+
+  /// Notification du téléphone touchée : nouvelle demande, sinon changement de planning.
+  void _ouvrirPush() {
+    final o = _push.ouverture;
+    if (o == null || !mounted) return;
+    _push.ouvertureTraitee();
+    Navigator.of(context).popUntil((r) => r.isFirst);
+    _aller(o.type == 'soin_demande_recue' ? 1 : 2);
   }
 
   Future<void> _lireNom() async {
@@ -83,6 +99,8 @@ class _EtatAccueil extends State<InfirmierAccueil> {
 
   @override
   void dispose() {
+    _reprise.dispose();
+    _push.removeListener(_ouvrirPush);
     depot.dispose();
     super.dispose();
   }

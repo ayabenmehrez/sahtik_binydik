@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pointer_interceptor/pointer_interceptor.dart';
 
+import '../../core/ecoute_notifications.dart';
 import '../../core/notifications/proposition_push.dart';
 import '../../core/notifications/push_service.dart';
 import 'accueil/barre_navigation.dart';
@@ -101,6 +102,7 @@ class _ClientAccueilState extends State<ClientAccueil> {
   void _nouvelleNotification(String type) {
     if (!mounted) return;
     _charger();
+    signalNotification.value++;
     final page = pageNotification(type);
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()

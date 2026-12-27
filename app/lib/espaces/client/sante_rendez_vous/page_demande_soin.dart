@@ -321,7 +321,7 @@ class _FormulaireSoinState extends State<FormulaireSoin> {
           'Votre adresse exacte et votre téléphone ne sont visibles qu’après acceptation.',
         ],
         actions: [
-          FilledButton(onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const PageActivites())), child: const Text('Voir mes demandes')),
+          FilledButton(onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const PageActivites(onglet: 2))), child: const Text('Voir mes demandes')),
           if (Navigator.of(context).canPop()) TextButton(onPressed: () => Navigator.of(context).pop(), child: const Text('Fermer')),
         ],
       );

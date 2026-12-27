@@ -180,7 +180,7 @@ class _PageReservationState extends State<PageReservation> {
         if (_ordonnance) 'Pensez à apporter l’ordonnance originale.',
       ],
       actions: [
-        FilledButton(onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const PageActivites())), child: const Text('Voir mes demandes')),
+        FilledButton(onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const PageActivites(onglet: 1))), child: const Text('Voir mes demandes')),
         TextButton(onPressed: () => Navigator.of(context).pop(), child: const Text('Fermer')),
       ],
     );

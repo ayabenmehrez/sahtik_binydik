@@ -4,6 +4,7 @@ import 'package:flutter/services.dart' show Clipboard, ClipboardData;
 import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../../../core/nom_medicament.dart';
 import '../authentification/composants_auth.dart' show authBleu, authBleuFonce, authBleuVif, authOrange;
 import '../accueil/mascotte.dart';
 import 'agent_service.dart';
@@ -870,7 +871,7 @@ class _ConfirmationMedicamentsState extends State<ConfirmationMedicaments> {
       if (retenus.any((r) => r.id == m['id'].toString())) continue;
       retenus.add(MedicamentChoisi(
         id: m['id'].toString(),
-        nom: [m['nom'], m['dosage']].where((x) => x != null && x.toString().isNotEmpty).join(' '),
+        nom: nomMedicament(m['nom'], m['dosage']),
         dci: m['dci']?.toString(),
         surOrdonnance: m['sur_ordonnance'] == true,
       ));
@@ -938,8 +939,8 @@ class _ConfirmationMedicamentsState extends State<ConfirmationMedicaments> {
               DropdownMenuItem(
                 value: c['id']?.toString(),
                 child: Text(
-                  [c['nom'], c['dosage'], if (c['dci'] != null) '(${c['dci']})']
-                      .where((x) => x != null && x.toString().isNotEmpty).join(' '),
+                  [nomMedicament(c['nom'], c['dosage']), if (c['dci'] != null) '(${c['dci']})']
+                      .where((x) => x.isNotEmpty).join(' '),
                   overflow: TextOverflow.ellipsis,
                 ),
               ),
@@ -1072,7 +1073,7 @@ class ResultatsPharmacies extends StatelessWidget {
                 padding: const EdgeInsets.only(top: 4),
                 child: Text(
                   'Pour ${_nomMedicament(d, a['pour_medicament_id'].toString())} : '
-                  '${(a['medicament'] as Map)['nom']} ${(a['medicament'] as Map)['dosage'] ?? ''} — '
+                  '${nomMedicament((a['medicament'] as Map)['nom'], (a['medicament'] as Map)['dosage'])} — '
                   '${_liste(a['pharmacies']).map((p) => '${p['nom']} (${_km(p['distance_km'])})').join(', ')}',
                   style: const TextStyle(fontSize: 13, color: authBleuFonce),
                 ),

@@ -12,6 +12,7 @@ class ChampPharmacie extends StatefulWidget {
     this.type,
     this.validator,
     this.action = TextInputAction.next,
+    this.onValider,
   });
 
   final String hint;
@@ -21,6 +22,9 @@ class ChampPharmacie extends StatefulWidget {
   final TextInputType? type;
   final String? Function(String?)? validator;
   final TextInputAction action;
+
+  /// Touche Entrée du clavier : envoie le formulaire.
+  final VoidCallback? onValider;
 
   @override
   State<ChampPharmacie> createState() => _ChampPharmacieState();
@@ -37,6 +41,8 @@ class _ChampPharmacieState extends State<ChampPharmacie> {
       keyboardType: widget.type,
       textInputAction: widget.action,
       validator: widget.validator,
+      onFieldSubmitted:
+          widget.onValider == null ? null : (_) => widget.onValider!(),
       autovalidateMode: AutovalidateMode.onUserInteraction, 
       decoration: InputDecoration(
         hintText: widget.hint,

@@ -10,6 +10,7 @@ import '../../widgets/habillage_pharmacie.dart';
 import 'ecran_identite.dart';
 import 'ecran_mot_de_passe_oublie.dart';
 import 'ecran_telecharger_app.dart';
+import 'ecran_verification_otp.dart';
 import 'entree_pharmacien.dart';
 import 'validateurs.dart';
 import '../../widgets/message_pharmacie.dart';
@@ -91,6 +92,15 @@ class _EcranConnexionState extends State<EcranConnexion> {
     } on AuthException catch (e) {
       if (e.code == 'email_not_confirmed') {
         _message('Adresse non confirmée : vérifiez le code reçu par e-mail.');
+        // Inscription interrompue avant le code : on la reprend à cette étape.
+        final email = _email.text.trim();
+        if (!kIsWeb && mounted) {
+          Supabase.instance.client.auth
+              .resend(type: OtpType.signup, email: email)
+              .then((_) {}, onError: (_) {}); // un code récent reste valable
+          Navigator.of(context).push(MaterialPageRoute(
+              builder: (_) => EcranVerificationOtp(email: email)));
+        }
       } else if (e.code == 'invalid_credentials') {
         _message('E-mail ou mot de passe incorrect.');
       } else {
@@ -143,6 +153,7 @@ class _EcranConnexionState extends State<EcranConnexion> {
                   controller: _mdp,
                   motDePasse: true,
                   action: TextInputAction.done,
+                  onValider: _enCours ? null : _connecter,
                   validator: (v) => (v == null || v.isEmpty)
                       ? 'Saisissez votre mot de passe'
                       : null,

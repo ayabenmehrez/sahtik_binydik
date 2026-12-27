@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:material_ui/material_ui.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../../../../core/nom_medicament.dart';
 import '../../theme/theme_pharmacie.dart';
 
 /// Statistiques du tableau de bord : « IA niveau 1 » (cahier §4.7).
@@ -85,7 +86,7 @@ class _SectionStatistiquesState extends State<SectionStatistiques> {
     for (final s in stocks) {
       final id = s['id'] as String;
       final m = s['medicament'] as Map;
-      noms[id] = '${m['nom_commercial']} ${m['dosage'] ?? ''}'.trim();
+      noms[id] = nomMedicament(m['nom_commercial'], m['dosage']);
       final c = m['classe_therapeutique']?['nom'] ?? 'Sans classe';
       if ((vendus[id] ?? 0) > 0) {
         classes['$c'] = (classes['$c'] ?? 0) + vendus[id]!;

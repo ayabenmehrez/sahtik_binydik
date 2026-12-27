@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../../../../core/nom_medicament.dart';
 import '../../models/donnees_stock.dart';
 import '../../theme/theme_pharmacie.dart';
 import '../../widgets/elements_pastel.dart';
@@ -114,7 +115,7 @@ class _EtatAlertes extends State<EcranAlertes> {
   String _produit(Map<String, dynamic> a) {
     final m = (a['stock_pharmacie'] as Map?)?['medicament'] as Map?;
     if (m == null) return '';
-    return '${m['nom_commercial']} ${m['dosage'] ?? ''}'.trim();
+    return nomMedicament(m['nom_commercial'], m['dosage']);
   }
 
   String _lot(Map<String, dynamic> a) {

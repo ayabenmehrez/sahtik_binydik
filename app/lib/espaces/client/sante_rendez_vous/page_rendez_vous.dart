@@ -56,7 +56,7 @@ class _PageRendezVousState extends State<PageRendezVous> {
       });
 
   Widget _banniere(BuildContext context, {required bool etroit, required bool bas}) {
-    void demandes() => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const PageActivites()));
+    void demandes() => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => PageActivites(onglet: _soins ? 2 : 0)));
     return Container(
       clipBehavior: Clip.antiAlias,
       decoration: BoxDecoration(

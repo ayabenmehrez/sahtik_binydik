@@ -1,5 +1,9 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:supabase_flutter/supabase_flutter.dart' show RealtimeChannel;
 
+import '../../../../core/ecoute_notifications.dart';
+import '../../../../core/notifications/push_service.dart';
+import '../../../../core/supabase.dart';
 import '../../../commun_pro/deconnexion.dart';
 import '../../models/donnees_accueil.dart';
 import '../../models/depot_stock.dart';
@@ -49,6 +53,23 @@ Pastel _couleurAlerte(String niveau) => switch (niveau) {
       _ => Pastel.turquoise,
     };
 
+/// Message affiché quand une notification arrive, application ouverte (cahier §11).
+String texteNotificationPharmacie(String type) => switch (type) {
+      'reservation_nouvelle' => 'Nouvelle réservation : répondez avant son expiration.',
+      'reservation_rappel' => 'Rappel : une réservation attend votre réponse.',
+      'reservation_expiree' => 'Une réservation a expiré sans réponse.',
+      'reservation_retrait_non_effectue' => 'Un retrait n\'a pas été effectué à temps : le stock est libéré.',
+      'reservation_annulee_client' => 'Un client a annulé sa réservation.',
+      'reservation_a_risque' => 'Une réservation confirmée est à risque : vérifiez le stock.',
+      'alerte_stock_bas' || 'alerte_rappel_faible_stock' => 'Un produit passe sous le seuil de stock.',
+      'alerte_rupture' => 'Un produit est en rupture.',
+      'alerte_expiration_90' || 'alerte_expiration_30' => 'Un lot expire bientôt.',
+      'alerte_lot_bloque' => 'Un lot proche de l\'expiration a été bloqué.',
+      'alerte_lot_expire' => 'Un lot est expiré : retirez-le du stock.',
+      'caisse_a_corriger' => 'Une vente de caisse est à corriger.',
+      _ => 'Nouvelle activité dans votre pharmacie.',
+    };
+
 /// Déconnexion puis retour à la première page de l'app.
 Future<void> _deconnecter(BuildContext context) async {
   final navigateur = Navigator.of(context);
@@ -80,6 +101,52 @@ class _EcranTableauBordState extends State<EcranTableauBord> {
     rechargerCatalogueStock()
         .then((_) { if (mounted) setState(() {}); })
         .catchError((_) {});
+    // Les réservations des clients arrivent en direct, sans actualiser.
+    _canal = ecouterNotifications((n) => _nouvelleNotification('${n['type']}'));
+    // Au retour dans l'application, l'écoute a pu être coupée : on relit tout.
+    _reprise = AppLifecycleListener(onResume: _toutRecharger);
+    _push.addListener(_ouvrirPush);
+    WidgetsBinding.instance.addPostFrameCallback((_) => _ouvrirPush());
+  }
+
+  RealtimeChannel? _canal;
+  late final AppLifecycleListener _reprise;
+  final _push = ServicePush.instance;
+
+  void _toutRecharger() {
+    _rechargerAccueil();
+    _rechargerResas();
+  }
+
+  void _nouvelleNotification(String type) {
+    if (!mounted) return;
+    _toutRecharger();
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(messagePharmacie(texteNotificationPharmacie(type), type: TypeMessage.info));
+  }
+
+  /// Notification du téléphone touchée : on ouvre la page concernée.
+  void _ouvrirPush() {
+    final o = _push.ouverture;
+    if (o == null || !mounted) return;
+    _push.ouvertureTraitee();
+    Navigator.of(context).popUntil((r) => r.isFirst);
+    if (o.type.startsWith('reservation')) {
+      _aller(3);
+      _rechargerResas();
+    } else {
+      _ouvrirAlertes();
+    }
+  }
+
+  @override
+  void dispose() {
+    final canal = _canal;
+    if (canal != null) supabase.removeChannel(canal);
+    _reprise.dispose();
+    _push.removeListener(_ouvrirPush);
+    super.dispose();
   }
 
   /// Ouvre le détail ; si le pharmacien agit, la carte change de colonne.

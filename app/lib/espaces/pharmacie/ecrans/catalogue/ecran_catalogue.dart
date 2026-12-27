@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../../../../core/nom_medicament.dart';
 import '../../models/depot_stock.dart';
 import '../../models/donnees_stock.dart';
 import '../../widgets/scanner_camera.dart';
@@ -53,7 +54,7 @@ class _EtatCatalogue extends State<EcranCatalogue> {
         ),
         for (final m in liste)
           ListTile(
-            title: Text('${m.nom} ${m.dosage}'),
+            title: Text(nomMedicament(m.nom, m.dosage)),
             subtitle: Text('${m.dci} · ${m.codeBarres}'),
             trailing: m.surOrdonnance ? const Text('Ordonnance') : null,
           ),

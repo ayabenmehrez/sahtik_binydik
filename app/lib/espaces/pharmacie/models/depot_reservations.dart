@@ -2,6 +2,8 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'donnees_accueil.dart';
 
+import '../../../core/nom_medicament.dart';
+
 SupabaseClient get _db => Supabase.instance.client;
 
 /// Identifiants en base des objets affichés (évite de modifier les modèles).
@@ -105,7 +107,7 @@ Future<List<ReservationResume>> chargerReservations() async {
       final m = l['medicament'] as Map<String, dynamic>;
       final dosage = (m['dosage'] as String?) ?? '';
       final ligne = LigneResa(
-        nom: '${m['nom_commercial']} $dosage'.trim(),
+        nom: nomMedicament(m['nom_commercial'], dosage),
         quantite: (l['quantite'] as num).toInt(),
         prix: (l['prix_unitaire'] as num).toDouble(),
         stockVendable: physique[l['stock_id']] ?? 0,

@@ -334,9 +334,28 @@ class _Etat extends State<PageConnexionInfirmier> {
             height: 390,
             child: Stack(children: [
               const Positioned.fill(child: DecoratedBox(decoration: _fondRouge)),
-              Positioned(right: -50, bottom: -30, child: _cercle(280)),
-              Positioned(right: -6, bottom: 0, width: 230, height: 250, child: _photo()),
-              Positioned(left: 22, top: 76, child: _marque()),
+              // Texte à gauche, photo à droite : l'un ne recouvre jamais l'autre.
+              Positioned(right: -46, bottom: -34, child: _cercle(226)),
+              Positioned(right: -14, bottom: 0, width: 190, height: 214, child: _photo()),
+              const Positioned(
+                  left: 22,
+                  top: 72,
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Row(children: [
+                      LogoSa7tik(taille: 60),
+                      SizedBox(width: 10),
+                      Text('Sa7tik binydik', style: TextStyle(color: Colors.white, fontSize: 26, height: 1, fontWeight: FontWeight.w800)),
+                    ]),
+                    Text('صحتك بين يديك', textDirection: TextDirection.rtl, style: TextStyle(color: Colors.white, fontSize: 18)),
+                    SizedBox(height: 22),
+                    Text('Espace\nInfirmier', style: TextStyle(color: Colors.white, fontSize: 32, height: 1.1, fontWeight: FontWeight.w800)),
+                    SizedBox(height: 10),
+                    SizedBox(width: 56, height: 4, child: ColoredBox(color: Color(0xFFF48CA2))),
+                    SizedBox(height: 12),
+                    SizedBox(
+                        width: 156,
+                        child: Text('Gérez vos interventions et aidez vos patients.', style: TextStyle(color: Color(0xFFFFE3E8), fontSize: 15, height: 1.4))),
+                  ])),
             ])),
         Center(child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 480), child: Padding(padding: const EdgeInsets.all(24), child: _formulaire(c)))),
       ]));

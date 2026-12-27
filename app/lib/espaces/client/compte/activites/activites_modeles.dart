@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../../../core/nom_medicament.dart';
 import '../../accueil/donnees_accueil.dart' show dateCourte;
 import '../../accueil/style_accueil.dart';
 import '../../sante_rendez_vous/depot_sante.dart' show majuscule;
@@ -184,7 +185,7 @@ Activite lireReservation(Map<String, dynamic> r) {
     date: _d(r['cree_le']),
     lignes: [
       for (final l in lignes)
-        '${_quantite(l)} × ${[?_t(l['nom']), ?_t(l['dosage'])].join(' ')}'
+        '${_quantite(l)} × ${nomMedicament(_t(l['nom']), _t(l['dosage']))}'
             '${switch (_etatLigne(l, s)) { final e? => ' ($e)', _ => '' }}',
       if (gardees.isNotEmpty && total > 0) 'Total indicatif : ${prixTnd(total)}',
     ],
@@ -287,7 +288,7 @@ Activite lireAlerte(Map<String, dynamic> a, DateTime maintenant) {
   return Activite(
     genre: GenreActivite.alerte,
     source: a,
-    titre: [?_t(m['nom']), ?_t(m['dosage'])].join(' ').trim().isEmpty ? 'Médicament' : [?_t(m['nom']), ?_t(m['dosage'])].join(' '),
+    titre: nomMedicament(_t(m['nom']) ?? 'Médicament', _t(m['dosage'])),
     statut: statut,
     ton: ton,
     enCours: active,

@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../../../../core/nom_medicament.dart';
 import '../../theme/theme_pharmacie.dart';
 
 const _types = {
@@ -17,6 +18,13 @@ const _sources = {
   'import': 'Import',
   'caisse': 'Caisse',
   'manuel': 'Saisie manuelle',
+};
+
+const _motifs = {
+  'stock_indisponible': 'Stock indisponible',
+  'vendu_comptoir': 'Vendu au comptoir',
+  'stock_manquant': 'Stock manquant',
+  'autre': 'Autre',
 };
 
 /// Historique des mouvements de stock (EF4.4), en lecture seule.
@@ -47,8 +55,7 @@ class _EcranHistoriqueState extends State<EcranHistorique> {
 
   String _produit(Map<String, dynamic> m) {
     final med = m['stock_pharmacie']?['medicament'];
-    return '${med?['nom_commercial'] ?? 'Produit'} ${med?['dosage'] ?? ''}'
-        .trim();
+    return nomMedicament(med?['nom_commercial'] ?? 'Produit', med?['dosage']);
   }
 
   String _date(String v) {
@@ -69,7 +76,7 @@ class _EcranHistoriqueState extends State<EcranHistorique> {
       _sources[m['source']] ?? '${m['source']}',
       auteur,
       _date(m['cree_le'] as String),
-      if (m['motif'] != null) 'Motif : ${m['motif']}',
+      if (m['motif'] != null) 'Motif : ${_motifs[m['motif']] ?? m['motif']}',
     ];
     return Card(
       elevation: 0,
